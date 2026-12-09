@@ -1,0 +1,24 @@
+# Python & Virtual Environments
+.venv/
+venv/
+*.zip
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Large Forensic Datasets (exceed GitHub 100 MB limit)
+data/processed/
+data/raw/public_dataset/
+
+# Ephemeral Runtime Case Caches & Temp Uploads
+reports/cases/
+data/raw/uploads/*
+!data/raw/uploads/NexusTrace_NIST_demo_sample.csv
+!data/raw/uploads/NexusTrace_Teacher_Demo_Case.csv
+
+# OS / IDE Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,33 @@
+timestamp,source,event_type,description,evidence_id,timestamp_usable_for_correlation,original_event_id,source_name,channel,computer_name,user_sid,execution_process_id,recovered,filename,file_path,file_executable,lnk_shell_items,usnjrnl,NTFS_USN_change,is_allocated
+2026-11-10 09:00:00,Windows Event Log,Windows Event 7036,The Windows Update service entered the running state.,T-WIN-001,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:00:35,Windows Event Log,Windows Event 7036,The BITS service entered the running state.,T-WIN-002,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:01:10,NTFS File System,NTFS File-System Record,Routine OS temporary cache write.,T-NTFS-001,True,,,,,,,,NTFS:\Windows\Temp\telemetry_01.tmp,telemetry_01.tmp,0,0,0,0,1
+2026-11-10 09:01:45,Windows Event Log,Windows Event 7036,The Print Spooler service entered the running state.,T-WIN-003,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:02:20,Windows Event Log,Successful Login,Routine workstation logon by standard user.,T-WIN-004,True,4624,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-5001,540,0,,,,,,,
+2026-11-10 09:02:50,NTFS File System,NTFS File-System Record,Routine user document read.,T-NTFS-002,True,,,,,,,,NTFS:\Users\Alice\Documents\notes.txt,notes.txt,0,0,0,0,1
+2026-11-10 09:03:20,Windows Event Log,Windows Event 7036,The Diagnostic Policy Service entered the running state.,T-WIN-005,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:03:55,Windows Event Log,Logoff,Standard user session logoff.,T-WIN-006,True,4634,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-5001,540,0,,,,,,,
+2026-11-10 09:04:20,Windows Event Log,Windows Event 7036,The Task Scheduler service entered the running state.,T-WIN-007,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:04:45,NTFS File System,NTFS File-System Record,Routine browser cache update.,T-NTFS-003,True,,,,,,,,NTFS:\Users\Alice\AppData\Local\cache_02.dat,cache_02.dat,0,0,0,0,1
+2026-11-10 09:05:00,Windows Event Log,Failed Login,Logon failure: unknown user name or bad password.,T-WIN-008,True,4625,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:03,Windows Event Log,Failed Login,Logon failure: unknown user name or bad password.,T-WIN-009,True,4625,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:06,Windows Event Log,Failed Login,Logon failure: unknown user name or bad password.,T-WIN-010,True,4625,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:12,Windows Event Log,Successful Login,Account successfully logged on after repeated failures.,T-WIN-011,True,4624,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:15,Windows Event Log,Special Privilege Assignment,Special privileges assigned to new logon (SeDebugPrivilege).,T-WIN-012,True,4672,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:40,Windows Event Log,User Account Created,New local user account svc_backup_x was created.,T-WIN-013,True,4720,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:44,Windows Event Log,Windows Event 4722,User account svc_backup_x was enabled.,T-WIN-014,True,4722,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:49,Windows Event Log,Group Membership Changed,Member svc_backup_x added to Administrators group.,T-WIN-015,True,4728,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:05:55,Windows Event Log,Windows Event 4616,System time was changed manually (potential timestomp anchor).,T-WIN-016,True,4616,Microsoft-Windows-Security-Auditing,Security,WS-LAB-04,S-1-5-21-9009,812,0,,,,,,,
+2026-11-10 09:06:01,NTFS File System,NTFS File-System Record,Executable staged in Public directory and subsequently deleted (unallocated).,T-NTFS-004,True,,,,,,,,NTFS:\Users\Public\stealth_drop.exe,stealth_drop.exe,1,0,1,1,0
+2026-11-10 09:06:06,NTFS File System,NTFS File-System Record,Shortcut LNK and USN change recorded for staged executable.,T-NTFS-005,True,,,,,,,,NTFS:\Users\Public\stealth_drop.lnk,stealth_drop.lnk,0,1,1,1,1
+2026-11-10 09:06:12,NTFS File System,NTFS File-System Record,Volume Shadow Copy snapshot retains deleted executable metadata.,T-NTFS-006,True,,,,,,,,VSS1:NTFS:\Users\Public\stealth_drop.exe,stealth_drop.exe,1,0,0,0,1
+2026-11-10 09:07:00,Windows Event Log,Windows Event 7036,The Windows Defender service entered the running state.,T-WIN-017,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:07:35,Windows Event Log,Windows Event 7036,The DHCP Client service entered the running state.,T-WIN-018,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:08:10,NTFS File System,NTFS File-System Record,Routine system log rotation file.,T-NTFS-007,True,,,,,,,,NTFS:\Windows\Logs\syslog_01.log,syslog_01.log,0,0,0,0,1
+2026-11-10 09:08:45,Windows Event Log,Windows Event 7036,The DNS Client service entered the running state.,T-WIN-019,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:09:20,Windows Event Log,Windows Event 7036,The Group Policy Client service entered the running state.,T-WIN-020,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:09:55,NTFS File System,NTFS File-System Record,Routine Windows Prefetch maintenance.,T-NTFS-008,True,,,,,,,,NTFS:\Windows\Prefetch\layout.ini,layout.ini,0,0,0,0,1
+2026-11-10 09:10:30,Windows Event Log,Windows Event 7036,The Cryptographic Services entered the running state.,T-WIN-021,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:11:00,Windows Event Log,Windows Event 7036,The Base Filtering Engine service entered the running state.,T-WIN-022,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:11:30,Windows Event Log,Windows Event 7036,The Network Location Awareness service entered the running state.,T-WIN-023,True,7036,Service Control Manager,System,WS-LAB-04,,612,0,,,,,,,
+2026-11-10 09:12:00,NTFS File System,NTFS File-System Record,Routine temporary file cleanup.,T-NTFS-009,True,,,,,,,,NTFS:\Windows\Temp\cleanup_02.tmp,cleanup_02.tmp,0,0,0,0,1

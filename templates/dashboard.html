@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusTrace-X | Cyber Forensics Command</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#070b14',
+                        panel: '#0f172a',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #070b14;
+            background-image:
+                radial-gradient(circle at 12% 8%, rgba(6, 182, 212, 0.10), transparent 35%),
+                radial-gradient(circle at 88% 12%, rgba(139, 92, 246, 0.10), transparent 36%),
+                linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+            color: #f1f5f9;
+        }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(51, 65, 85, 0.72);
+            box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+        }
+        .glass-card:hover {
+            border-color: rgba(6, 182, 212, 0.35);
+        }
+        .nav-btn.active {
+            background: linear-gradient(90deg, rgba(6, 182, 212, 0.16), rgba(139, 92, 246, 0.10));
+            border-color: rgba(6, 182, 212, 0.45);
+            color: #22d3ee;
+            box-shadow: 0 0 18px rgba(6, 182, 212, 0.14);
+        }
+        .view-section {
+            display: none;
+            animation: fadeIn 0.2s ease-out;
+        }
+        .view-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom Cyber Scrollbar */
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #070b14; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 99px; }
+        ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex overflow-x-hidden">
+
+    <!-- PERSISTENT LEFT SIDEBAR -->
+    <aside class="w-64 shrink-0 bg-[#080d1a]/95 border-r border-slate-800/80 flex flex-col justify-between sticky top-0 h-screen z-30 hidden md:flex">
+        <div class="p-5">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 mb-8">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-violet-500 flex items-center justify-center text-slate-950 font-bold text-base shadow-[0_0_20px_rgba(6,182,212,0.45)]">
+                    NX
+                </div>
+                <div>
+                    <div class="font-bold tracking-wider text-slate-100 text-base">NEXUS<span class="text-cyan-400">TRACE</span></div>
+                    <div class="font-mono text-[10px] tracking-widest text-slate-400">CYBER AI · v4.0</div>
+                </div>
+            </div>
+
+            <!-- Navigation -->
+            <div class="text-[10px] font-mono uppercase tracking-widest text-slate-500 px-3 mb-2">Workspace</div>
+            <nav class="space-y-1.5" id="sidebar-nav">
+                <button type="button" data-view="overview" class="nav-btn active w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-transparent text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+                        Overview
+                    </span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                </button>
+
+                <button type="button" data-view="storyline" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-transparent text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        Incident Storyline
+                    </span>
+                    <span id="nav-count-storylines" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">0</span>
+                </button>
+
+                <button type="button" data-view="records" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-transparent text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                        Record Processing
+                    </span>
+                    <span id="nav-count-records" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+                </button>
+
+                <button type="button" data-view="analytics" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-transparent text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 15l4-4 4 3 5-6"/></svg>
+                        Analytics &amp; Graphs
+                    </span>
+                    <span class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300">3</span>
+                </button>
+
+                <button type="button" data-view="anomalies" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-transparent text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                        Anomaly Detection
+                    </span>
+                    <span id="nav-count-anomalies" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">0</span>
+                </button>
+            </nav>
+
+            <!-- Quick Research Tools -->
+            <div class="text-[10px] font-mono uppercase tracking-widest text-slate-500 px-3 mt-8 mb-2">Intelligence</div>
+            <div class="space-y-1.5">
+                <button type="button" id="btn-open-storylines" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-violet-300 transition-all">
+                    <svg class="w-4 h-4 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    Provenance Storylines
+                </button>
+                <button type="button" id="btn-open-copilot" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-cyan-300 transition-all">
+                    <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+                    AI Forensic Copilot
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Telemetry Status -->
+        <div class="p-4 m-4 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-slate-400">Active Case</span>
+                <span class="flex items-center gap-1.5 text-emerald-400 font-mono text-[11px]">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ONLINE
+                </span>
+            </div>
+            <div id="sidebar-case-name" class="font-mono text-xs text-cyan-300 truncate">—</div>
+            <div id="sidebar-case-id" class="font-mono text-[10px] text-slate-500 mt-0.5">ID: —</div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT SHELL -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+        <!-- TOP COMMAND BAR -->
+        <header class="h-16 px-6 border-b border-slate-800/80 bg-[#080d1a]/90 backdrop-blur-xl sticky top-0 z-20 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <!-- Mobile View Switcher -->
+                <select id="mobile-view-select" class="md:hidden bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                    <option value="overview">Overview</option>
+                    <option value="storyline">Incident Storyline</option>
+                    <option value="records">Record Processing</option>
+                    <option value="analytics">Analytics &amp; Graphs</option>
+                    <option value="anomalies">Anomaly Detection</option>
+                </select>
+                <div class="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-400">
+                    <span class="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-cyan-300">SHA-256 VERIFIED</span>
+                    <span id="topbar-dataset-label" class="text-slate-300 truncate max-w-[260px]">Loading dataset...</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <!-- Interactive Toggle -->
+                <label class="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="toggle-auto-correlate" checked class="sr-only peer">
+                    <span class="w-7 h-4 bg-slate-700 rounded-full relative transition peer-checked:bg-cyan-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3 after:h-3 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-3"></span>
+                    <span>Hawkes Bridge</span>
+                </label>
+
+                <a id="btn-view-pdf" href="#" target="_blank" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition">
+                    <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    View PDF
+                </a>
+
+                <a id="btn-download-pdf" href="#" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition">
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    PDF
+                </a>
+
+                <button type="button" id="btn-open-ingest" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-violet-600 hover:brightness-110 text-white text-xs font-semibold shadow-[0_0_20px_rgba(6,182,212,0.35)] transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Ingest CSV / Run Scan
+                </button>
+            </div>
+        </header>
+
+        <!-- LIVE PROGRESS BAR (VISIBLE DURING SCAN) -->
+        <div id="scan-progress-bar" class="hidden px-6 py-3 bg-slate-900/95 border-b border-cyan-500/30">
+            <div class="flex items-center justify-between text-xs font-mono mb-1.5">
+                <span id="scan-stage-label" class="text-cyan-300">Initializing pipeline...</span>
+                <span id="scan-pct-label" class="text-slate-300">0%</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="scan-progress-fill" class="h-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-300" style="width:0%"></div>
+            </div>
+        </div>
+
+        <!-- WORKSPACE CONTENT -->
+        <main class="p-6 max-w-[1440px] w-full mx-auto space-y-6">
+
+            <!-- GLOBAL ALERT BANNER -->
+            <div id="global-alert-banner" class="hidden px-4 py-3 rounded-xl border text-xs flex items-center justify-between gap-3">
+                <span id="global-alert-text"></span>
+                <button type="button" onclick="document.getElementById('global-alert-banner').classList.add('hidden')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+            </div>
+
+            <!-- ===================================================
+                 SECTION 1: OVERVIEW DASHBOARD
+                 =================================================== -->
+            <section id="view-overview" class="view-section active space-y-6">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-100 tracking-tight">Security Telemetry Overview</h1>
+                        <p class="text-xs text-slate-400">Cross-source Windows &amp; NTFS intelligence command center</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" id="qa-run-teacher" class="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-semibold transition cursor-pointer">
+                            ▶ Teacher Demo (32 Events)
+                        </button>
+                        <button type="button" id="qa-run-nist" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-semibold transition cursor-pointer">
+                            ▶ NIST Scan (914 Events)
+                        </button>
+                        <button type="button" id="qa-open-copilot" class="px-3.5 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-300 text-xs font-semibold transition cursor-pointer">
+                            ✦ Ask AI Copilot
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 Clickable KPI Summary Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <button type="button" data-jump="records" class="kpi-jump glass-card rounded-2xl p-5 text-left transition hover:-translate-y-0.5 cursor-pointer group">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-medium text-slate-400">Total Records Processed</span>
+                            <span class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 3.6 4 8 4s8-2 8-4V7M4 7c0 2 3.6 4 8 4s8-2 8-4M4 7c0-2 3.6-4 8-4s8 2 8 4"/></svg>
+                            </span>
+                        </div>
+                        <div id="kpi-total-records" class="font-mono text-3xl font-bold text-white">0</div>
+                        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                            <span>Ingested CSV artifacts</span>
+                            <span class="text-cyan-400 group-hover:translate-x-0.5 transition">Inspect →</span>
+                        </div>
+                    </button>
+
+                    <button type="button" data-jump="analytics" class="kpi-jump glass-card rounded-2xl p-5 text-left transition hover:-translate-y-0.5 cursor-pointer group">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-medium text-slate-400">Normalized Events</span>
+                            <span class="w-8 h-8 rounded-lg bg-violet-500/15 border border-violet-500/25 flex items-center justify-center text-violet-400">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </span>
+                        </div>
+                        <div id="kpi-normalized-events" class="font-mono text-3xl font-bold text-white">0</div>
+                        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                            <span id="kpi-bridges-sub">0 semantic bridges</span>
+                            <span class="text-violet-400 group-hover:translate-x-0.5 transition">Charts →</span>
+                        </div>
+                    </button>
+
+                    <button type="button" data-jump="anomalies" class="kpi-jump glass-card rounded-2xl p-5 text-left transition hover:-translate-y-0.5 cursor-pointer group">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-medium text-slate-400">Anomalies Flagged</span>
+                            <span class="w-8 h-8 rounded-lg bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                            </span>
+                        </div>
+                        <div id="kpi-anomalies-flagged" class="font-mono text-3xl font-bold text-rose-400">0</div>
+                        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                            <span id="kpi-anti-forensic-sub">0 anti-forensic signals</span>
+                            <span class="text-rose-400 group-hover:translate-x-0.5 transition">Triage →</span>
+                        </div>
+                    </button>
+
+                    <button type="button" id="kpi-pipeline-card" class="glass-card rounded-2xl p-5 text-left transition hover:-translate-y-0.5 cursor-pointer group">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-medium text-slate-400">Active Pipeline Status</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px]">READY</span>
+                        </div>
+                        <div id="kpi-storylines-count" class="font-mono text-3xl font-bold text-emerald-400">0</div>
+                        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                            <span id="kpi-compression-sub">Synthesized storylines</span>
+                            <span class="text-emerald-400 group-hover:translate-x-0.5 transition">Storylines →</span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Sparkline + Live System Activity Feed -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <div class="lg:col-span-2 glass-card rounded-2xl p-5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h2 class="text-sm font-semibold text-slate-100">Throughput &amp; Anomaly Pulse</h2>
+                                <p class="text-xs text-slate-400">Chronological density across normalized buckets</p>
+                            </div>
+                            <span id="sparkline-peak-badge" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-300">Peak: —</span>
+                        </div>
+                        <div class="h-56 w-full">
+                            <canvas id="chart-overview-sparkline"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="glass-card rounded-2xl p-5 flex flex-col">
+                        <div class="flex items-center justify-between mb-3">
+                            <h2 class="text-sm font-semibold text-slate-100">System Activity Feed</h2>
+                            <span class="flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> LIVE
+                            </span>
+                        </div>
+                        <div id="activity-feed" class="space-y-2.5 overflow-y-auto max-h-60 pr-1 text-xs"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================================================
+                 SECTION 1B: TIMESTAMP-MATCHED INCIDENT STORYLINE
+                 =================================================== -->
+            <section id="view-storyline" class="view-section space-y-5">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-100">Timestamp-Matched Incident Storyline</h1>
+                        <p class="text-xs text-slate-400">Chronological reconstruction of cross-source events matched by temporal proximity &amp; causal context</p>
+                    </div>
+                    <div id="storyline-pills" class="flex items-center gap-1.5 flex-wrap"></div>
+                </div>
+
+                <!-- Selected Storyline Header + Dual Hypothesis -->
+                <div id="storyline-summary-card" class="glass-card rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                            <span id="sl-badge" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">NT-STORY-001</span>
+                            <h2 id="sl-title" class="text-base font-bold text-white mt-2">Select a storyline</h2>
+                        </div>
+                        <div class="flex items-center gap-2 font-mono text-xs">
+                            <span id="sl-span" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">Span: —</span>
+                            <span id="sl-score" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Score: —</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div class="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/25">
+                            <div class="font-mono text-[10px] text-amber-300 uppercase mb-1">Investigative Hypothesis</div>
+                            <div id="sl-hyp-inv" class="text-slate-200">—</div>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/25">
+                            <div class="font-mono text-[10px] text-emerald-300 uppercase mb-1">Benign Alternative (Anti-Bias Check)</div>
+                            <div id="sl-hyp-ben" class="text-slate-200">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chronological Step-by-Step Timestamp Timeline -->
+                <div class="glass-card rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-slate-100">Chronological Event Sequence (Ordered by Timestamp)</h3>
+                        <span id="sl-step-count" class="font-mono text-xs text-cyan-300">0 steps</span>
+                    </div>
+                    <div id="storyline-timeline-list" class="space-y-3"></div>
+                </div>
+
+                <!-- Top Timestamp-Matched Cross-Source Bridges -->
+                <div class="glass-card rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+                        <h3 class="text-sm font-semibold text-slate-100">Timestamp-Matched Cross-Source Bridges (Windows ↔ NTFS)</h3>
+                        <span id="bridges-count-badge" class="font-mono text-xs text-violet-300">0 pairs</span>
+                    </div>
+                    <div class="overflow-x-auto max-h-72">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-900/95 sticky top-0 border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                                <tr>
+                                    <th class="py-2.5 px-4">Bridge ID</th>
+                                    <th class="py-2.5 px-4">Time Delta</th>
+                                    <th class="py-2.5 px-4">Causal Direction</th>
+                                    <th class="py-2.5 px-4">Bridge Type</th>
+                                    <th class="py-2.5 px-4">Score</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bridges-table-body" class="divide-y divide-slate-800/70"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================================================
+                 SECTION 2: RECORD PROCESSING
+                 =================================================== -->
+            <section id="view-records" class="view-section space-y-5">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-100">Record Processing</h1>
+                        <p class="text-xs text-slate-400">Click any row to inspect full metadata, MITRE tactic &amp; XAI telemetry</p>
+                    </div>
+                    <span id="records-showing-badge" class="font-mono text-xs px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-cyan-300">0 records</span>
+                </div>
+
+                <!-- Search + Filter Pills + Toggle -->
+                <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="relative flex-1 min-w-[220px]">
+                        <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+                        <input type="text" id="record-search" placeholder="Search ID, event type, source, path..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-obsidian border border-slate-800 focus:border-cyan-500 text-xs text-slate-200 outline-none">
+                    </div>
+
+                    <div class="flex items-center gap-1.5" id="severity-pills">
+                        <button type="button" data-sev="All" class="sev-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer">All</button>
+                        <button type="button" data-sev="Normal" class="sev-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-emerald-300 cursor-pointer">Normal</button>
+                        <button type="button" data-sev="Suspicious" class="sev-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-amber-300 cursor-pointer">Suspicious</button>
+                        <button type="button" data-sev="Critical" class="sev-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-rose-300 cursor-pointer">Critical</button>
+                    </div>
+
+                    <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-hide-routine" class="sr-only peer">
+                        <span class="w-7 h-4 bg-slate-700 rounded-full relative transition peer-checked:bg-violet-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3 after:h-3 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-3"></span>
+                        <span>Hide Routine 7036</span>
+                    </label>
+                </div>
+
+                <!-- Structured Records Table -->
+                <div class="glass-card rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto max-h-[540px]">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-900/95 sticky top-0 z-10 border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                                <tr>
+                                    <th class="py-3 px-4">Timestamp</th>
+                                    <th class="py-3 px-4">Evidence ID</th>
+                                    <th class="py-3 px-4">Source</th>
+                                    <th class="py-3 px-4">Event / Role</th>
+                                    <th class="py-3 px-4">AI Score</th>
+                                    <th class="py-3 px-4">Severity</th>
+                                </tr>
+                            </thead>
+                            <tbody id="records-table-body" class="divide-y divide-slate-800/70"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================================================
+                 SECTION 3: ANALYTICS & GRAPHS
+                 =================================================== -->
+            <section id="view-analytics" class="view-section space-y-5">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-100">Analytics &amp; Telemetry Graphs</h1>
+                        <p class="text-xs text-slate-400">Interactive temporal distribution, source split, and ontology breakdown</p>
+                    </div>
+
+                    <!-- Time-Range Toggles -->
+                    <div class="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800" id="time-range-toggles">
+                        <button type="button" data-range="1H" class="range-btn px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-cyan-500 text-slate-950 cursor-pointer">1H</button>
+                        <button type="button" data-range="24H" class="range-btn px-3 py-1 rounded-lg text-xs font-mono font-semibold text-slate-400 hover:text-white cursor-pointer">24H</button>
+                        <button type="button" data-range="7D" class="range-btn px-3 py-1 rounded-lg text-xs font-mono font-semibold text-slate-400 hover:text-white cursor-pointer">7D</button>
+                    </div>
+                </div>
+
+                <!-- Multi-Series Event Timeline Chart -->
+                <div class="glass-card rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-semibold text-slate-100">Multi-Series Event &amp; Entropy Timeline</h2>
+                        <span id="analytics-range-pill" class="font-mono text-[11px] text-cyan-400">Window: 1H</span>
+                    </div>
+                    <div class="h-72 w-full">
+                        <canvas id="chart-timeline"></canvas>
+                    </div>
+                </div>
+
+                <!-- Doughnut + Bar Chart -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div class="glass-card rounded-2xl p-5">
+                        <h2 class="text-sm font-semibold text-slate-100 mb-3">Source Distribution</h2>
+                        <div class="h-64 w-full flex items-center justify-center">
+                            <canvas id="chart-sources"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card rounded-2xl p-5">
+                        <h2 class="text-sm font-semibold text-slate-100 mb-3">Volume by Forensic Category</h2>
+                        <div class="h-64 w-full">
+                            <canvas id="chart-categories"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================================================
+                 SECTION 4: ANOMALY DETECTION
+                 =================================================== -->
+            <section id="view-anomalies" class="view-section space-y-5">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-100">AI Anomaly Detection</h1>
+                        <p class="text-xs text-slate-400">Contextual Tri-Model Ensemble (IF + LOF + Robust MAD) with live sensitivity control</p>
+                    </div>
+                    <span id="anomaly-threshold-count" class="font-mono text-xs px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300">0 active alerts</span>
+                </div>
+
+                <!-- Interactive Threshold Slider Control -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="text-xs font-semibold text-slate-200">Confidence Threshold Sensitivity</div>
+                        <div class="text-xs text-slate-400">Slide to filter records above ensemble risk score</div>
+                    </div>
+                    <div class="flex items-center gap-4 flex-1 max-w-md">
+                        <input type="range" id="anomaly-slider" min="0.15" max="0.90" step="0.01" value="0.45" class="w-full accent-cyan-400 cursor-pointer">
+                        <span id="anomaly-slider-value" class="font-mono text-sm font-bold px-3 py-1 rounded-lg bg-obsidian border border-cyan-500/35 text-cyan-300 min-w-[64px] text-center">0.45</span>
+                    </div>
+                </div>
+
+                <!-- Anomaly Triage Table -->
+                <div class="glass-card rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto max-h-[520px]">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-900/95 sticky top-0 z-10 border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                                <tr>
+                                    <th class="py-3 px-4">Evidence ID</th>
+                                    <th class="py-3 px-4">Event / Role</th>
+                                    <th class="py-3 px-4">Confidence Meter</th>
+                                    <th class="py-3 px-4">Status</th>
+                                    <th class="py-3 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="anomaly-table-body" class="divide-y divide-slate-800/70"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ===========================================================
+         SLIDE-OVER INSPECTION DRAWER (HIDES METADATA CLUTTER)
+         =========================================================== -->
+    <div id="detail-drawer" class="fixed inset-0 z-50 hidden">
+        <div id="drawer-backdrop" class="absolute inset-0 bg-black/65 backdrop-blur-sm"></div>
+        <aside class="absolute right-0 top-0 bottom-0 w-full max-w-lg bg-[#0b1120] border-l border-slate-800 shadow-2xl p-6 overflow-y-auto flex flex-col gap-5">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div>
+                    <span id="drawer-badge" class="font-mono text-[10px] px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">INSPECTOR</span>
+                    <h3 id="drawer-title" class="text-base font-bold text-white mt-2">Record Details</h3>
+                </div>
+                <button type="button" id="drawer-close" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center cursor-pointer">✕</button>
+            </div>
+            <div id="drawer-body" class="space-y-4 text-xs"></div>
+        </aside>
+    </div>
+
+    <!-- ===========================================================
+         INGEST CSV / RUN SCAN MODAL
+         =========================================================== -->
+    <div id="ingest-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div id="ingest-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+        <div class="relative w-full max-w-md glass-card rounded-2xl p-6 space-y-5 border border-cyan-500/30">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Ingest CSV / Run Forensic Scan</h3>
+                <button type="button" id="ingest-close" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+            </div>
+
+            <form id="csv-upload-form" class="space-y-3">
+                <label class="block p-4 rounded-xl border border-dashed border-cyan-500/40 bg-obsidian/70 hover:border-cyan-400 transition cursor-pointer">
+                    <span class="block text-xs font-medium text-slate-200 mb-1">Select CSV, JSON, or PDF File</span>
+                    <span class="block text-[11px] text-slate-400 mb-2">Supports raw CSV/JSON telemetry &amp; forensic PDF reports (up to 100 MB)</span>
+                    <input type="file" id="csv-file-input" accept=".csv,.json,.pdf" class="block w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-500/20 file:text-cyan-300 hover:file:bg-cyan-500/30">
+                </label>
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="upload-append-toggle" class="rounded border-slate-700 bg-obsidian text-cyan-500 focus:ring-cyan-500">
+                    <span>Append &amp; merge records into active case</span>
+                </label>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 text-white text-xs font-semibold hover:brightness-110 transition cursor-pointer">
+                    Upload &amp; Analyze File
+                </button>
+            </form>
+
+            <div class="flex items-center gap-3 text-[11px] text-slate-500">
+                <div class="flex-1 h-px bg-slate-800"></div><span>OR</span><div class="flex-1 h-px bg-slate-800"></div>
+            </div>
+
+            <button type="button" id="modal-run-teacher" class="w-full py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-semibold transition cursor-pointer">
+                ▶ Load Teacher Demo Case (32 Clear Events)
+            </button>
+
+            <button type="button" id="modal-run-nist" class="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-semibold transition cursor-pointer">
+                ▶ Run Built-in NIST Demo Dataset (914 Events)
+            </button>
+            <div id="ingest-error" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></div>
+        </div>
+    </div>
+
+    <script>
+        window.__INITIAL_CASE__ = {{ initial_case|tojson }};
+        window.__INITIAL_SECTION__ = {{ initial_section|default("overview")|tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
