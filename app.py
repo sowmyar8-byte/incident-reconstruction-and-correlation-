@@ -28,6 +28,9 @@ from modules.ai_forensic_copilot import (
     generate_ai_investigation_brief,
 )
 from modules.anomaly_detection import detect_anomalies
+from modules.braid_compressor import compress_causal_braids_mdl
+from modules.causal_hawkes import compute_asymmetric_hawkes_links
+from modules.conformal_calibrator import calibrate_anomaly_dataframe
 from modules.correlation_engine import correlate_events
 from modules.evidence_engine import process_evidence
 from modules.forensic_ontology import enrich_dataframe_with_ontology
@@ -188,6 +191,7 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
         evidence_df = full_df
 
     correlations = correlate_events(evidence_df)
+    hawkes_causal = compute_asymmetric_hawkes_links(evidence_df)
 
     pairwise_incidents = reconstruct_incidents(evidence_df)
     multi_hop_incidents = reconstruct_multi_hop_chains(evidence_df)
@@ -196,6 +200,7 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
     anomalies = []
     anomaly_df = None
     model_info = {}
+    conformal_info = {}
     timeline_profile = []
 
     ml_message = (
@@ -206,6 +211,7 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
     if len(evidence_df) >= 20:
         anomaly_df = detect_anomalies(evidence_df)
         model_info = anomaly_df.attrs.get("model_info", {})
+        conformal_info = anomaly_df.attrs.get("conformal_info", {})
         timeline_profile = model_info.get("timeline_profile", [])
 
         anomalies = anomaly_df[
@@ -214,7 +220,7 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
 
         ml_message = (
             f"{model_info.get('model_name', 'Contextual Ensemble')} completed "
-            f"with counterfactual feature attributions."
+            f"with Split-Conformal p-value calibration."
         )
 
     provenance = build_forensic_provenance_graph(
@@ -222,6 +228,14 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
         correlations=correlations,
         incidents=incidents,
         anomaly_df=anomaly_df,
+    )
+
+    mdl_result = compress_causal_braids_mdl(
+        evidence_df=evidence_df,
+        causal_links=hawkes_causal["causal_links"],
+        incidents=incidents,
+        anomaly_df=anomaly_df,
+        file_hash=file_hash,
     )
 
     markov_analysis = compute_sequence_transition_surprises(evidence_df)
@@ -247,6 +261,13 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
         base_enriched["top_drivers"] = [[] for _ in range(len(base_enriched))]
         base_enriched["explanation_summary"] = "Rule-based ontology profile."
         base_enriched["counterfactual_hint"] = ""
+        base_enriched = calibrate_anomaly_dataframe(base_enriched, score_col="anomaly_score", alpha=0.05)
+        conformal_info = base_enriched.attrs.get("conformal_info", conformal_info)
+
+    lift_map = hawkes_causal.get("per_event_lift", {})
+    base_enriched["delta_lambda"] = (
+        base_enriched["evidence_id"].astype(str).map(lambda x: float(lift_map.get(x, 0.0)))
+    )
 
     base_enriched["_ts_sort"] = base_enriched["timestamp"]
     base_enriched = base_enriched.sort_values("_ts_sort", kind="stable").drop(columns=["_ts_sort"])
@@ -262,12 +283,17 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
     }
 
     records_enriched = []
-    for row in base_enriched.head(500).to_dict(orient="records"):
+    phase_space_points = []
+    for idx_r, row in enumerate(base_enriched.head(1200).to_dict(orient="records")):
         score = float(row.get("anomaly_score", 0.0) or 0.0)
         salience = float(row.get("role_salience", 0.35) or 0.35)
         label = str(row.get("anomaly_label", "Normal"))
         severity = _classify_severity(score, label, salience)
-        records_enriched.append({
+        delta_lam = float(row.get("delta_lambda", 0.0) or 0.0)
+        conf_p = float(row.get("conformal_p_value", 1.0) or 1.0)
+        nonconf = float(row.get("nonconformity_score", 1.0 - conf_p) or 0.0)
+        user_sid_str = str(row.get("user_sid", "") or "").strip()
+        rec_obj = {
             "evidence_id": str(row.get("evidence_id", "")),
             "timestamp": str(row.get("timestamp", "")),
             "source": str(row.get("source", "")),
@@ -279,13 +305,33 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
             "anomaly_score": round(score, 4),
             "anomaly_label": label,
             "severity": severity,
+            "delta_lambda": round(delta_lam, 4),
+            "conformal_p_value": round(conf_p, 5),
+            "nonconformity_score": round(nonconf, 5),
+            "conformal_alert": bool(row.get("conformal_alert", False)),
+            "sid_present": bool(user_sid_str),
             "filename": str(row.get("filename", "") or ""),
-            "user_sid": str(row.get("user_sid", "") or ""),
+            "user_sid": user_sid_str,
             "execution_process_id": str(row.get("execution_process_id", "") or ""),
             "top_drivers": row.get("top_drivers") or [],
             "explanation_summary": str(row.get("explanation_summary", "") or ""),
             "counterfactual_hint": str(row.get("counterfactual_hint", "") or ""),
+        }
+        phase_space_points.append({
+            "evidence_id": rec_obj["evidence_id"],
+            "timestamp": rec_obj["timestamp"],
+            "source": rec_obj["source"],
+            "event_type": rec_obj["event_type"],
+            "forensic_role": rec_obj["forensic_role"],
+            "anomaly_score": rec_obj["anomaly_score"],
+            "delta_lambda": rec_obj["delta_lambda"],
+            "conformal_p_value": rec_obj["conformal_p_value"],
+            "nonconformity_score": rec_obj["nonconformity_score"],
+            "severity": rec_obj["severity"],
+            "sid_present": rec_obj["sid_present"],
         })
+        if idx_r < 500:
+            records_enriched.append(rec_obj)
 
     case_id = uuid.uuid4().hex[:16]
     case_payload = {
@@ -298,6 +344,12 @@ def _run_full_pipeline(file_path, dataset_name, append_case_data=None):
         "source_counts": source_counts,
         "role_counts": role_counts,
         "correlations": correlations,
+        "causal_links": hawkes_causal["causal_links"],
+        "causal_summary": hawkes_causal["summary"],
+        "mdl_braids": mdl_result["braids"],
+        "mdl_metrics": mdl_result["mdl_metrics"],
+        "conformal_info": conformal_info,
+        "phase_space_points": phase_space_points,
         "incidents": incidents,
         "anomalies": anomalies,
         "ml_available": len(evidence_df) >= 20,
@@ -336,6 +388,8 @@ def _get_or_bootstrap_case():
             and loaded["total_records"] > 0
             and loaded.get("records_preview")
             and "severity" in loaded["records_preview"][0]
+            and "mdl_braids" in loaded
+            and "phase_space_points" in loaded
         ):
             try:
                 json.dumps(loaded, allow_nan=False)

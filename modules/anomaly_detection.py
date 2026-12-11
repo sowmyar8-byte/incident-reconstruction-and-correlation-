@@ -6,6 +6,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.neighbors import LocalOutlierFactor
 from sklearn.preprocessing import RobustScaler
 
+from modules.conformal_calibrator import calibrate_anomaly_dataframe
 from modules.forensic_ontology import enrich_dataframe_with_ontology
 
 
@@ -106,6 +107,9 @@ def detect_anomalies(
     df,
     contamination=0.10,
     min_records=MINIMUM_RECORDS,
+    include_ontology=True,
+    alpha=0.05,
+    cal_scores=None,
 ):
     """
     Detect unusual and contextually salient forensic event patterns using a
@@ -296,7 +300,7 @@ def detect_anomalies(
             cross_prox[mask] = np.exp(-min_dt / 60.0)
     result["cross_source_proximity"] = cross_prox
 
-    # Forensic role salience from unified ontology
+    # Forensic role salience from unified ontology (disabled in zero-ontology ablation)
     result["forensic_role_risk"] = pd.to_numeric(
         result["role_salience"], errors="coerce"
     ).fillna(0.35).astype(float)
@@ -305,7 +309,13 @@ def detect_anomalies(
     # 5. Prepare scaled feature matrix
     # --------------------------------------------------
 
-    X = result[FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
+    active_features = (
+        list(FEATURE_COLUMNS)
+        if include_ontology
+        else [f for f in FEATURE_COLUMNS if f != "forensic_role_risk"]
+    )
+
+    X = result[active_features].replace([np.inf, -np.inf], np.nan)
     if X.isna().any().any():
         raise ValueError("Invalid numerical feature values were generated.")
 
@@ -339,39 +349,45 @@ def detect_anomalies(
     lof_norm = _minmax(lof_raw)
 
     # 6c. Robust MAD Deviation on high-signal contextual & forensic features
-    # Emphasize rarity, burst, entropy, cross-source coupling, and ontology salience
-    feature_weights = np.array([
+    base_weights = [
         0.5, 0.5, 0.4, 0.4,   # cyclical time
         0.9, 1.0, 1.35, 0.6,  # source/event rarity + self-info + desc len
         1.25, 0.9, 1.15,      # burst, inter-arrival, window entropy
-        1.15, 1.60,           # cross-source proximity + forensic role salience
-    ], dtype=float)
+        1.15,                 # cross-source proximity
+    ]
+    if include_ontology:
+        base_weights.append(1.60)
+    feature_weights = np.array(base_weights, dtype=float)
 
     medians = np.median(X_values, axis=0)
     mad = np.median(np.abs(X_values - medians), axis=0)
     stds = np.std(X_values, axis=0)
     scale = np.where(mad > 1e-6, 1.4826 * mad, np.where(stds > 1e-6, stds, 1.0))
 
-    # Signed and unsigned directional deviation
     z_matrix = (X_values - medians) / scale
-    # For rarity/salience/burst/entropy/cross-source, positive or extreme deviations matter
     weighted_dev = np.abs(z_matrix) * feature_weights
     mad_raw = np.sqrt(np.mean(np.square(np.clip(weighted_dev, 0.0, 12.0)), axis=1))
     mad_norm = _minmax(mad_raw)
 
     # 6d. Calibrated Ensemble Rank-Fusion Score (0.0 - 1.0)
-    # Also reward domain salience directly when combined with contextual unusualness
     role_signal = result["forensic_role_risk"].to_numpy()
-    ensemble_score = (
-        0.40 * if_norm
-        + 0.25 * lof_norm
-        + 0.25 * mad_norm
-        + 0.10 * role_signal
-    )
-
-    # Suppress mundane high-frequency routine telemetry unless strongly anomalous in context
-    routine_mask = (event_probs.to_numpy() > 0.15) & (role_signal < 0.30)
-    ensemble_score = np.where(routine_mask, ensemble_score * 0.62, ensemble_score)
+    if include_ontology:
+        ensemble_score = (
+            0.40 * if_norm
+            + 0.25 * lof_norm
+            + 0.25 * mad_norm
+            + 0.10 * role_signal
+        )
+        # Suppress mundane high-frequency routine telemetry unless strongly anomalous in context
+        routine_mask = (event_probs.to_numpy() > 0.15) & (role_signal < 0.30)
+        ensemble_score = np.where(routine_mask, ensemble_score * 0.62, ensemble_score)
+    else:
+        # Zero-ontology statistical ablation: purely IF + LOF + Robust MAD
+        ensemble_score = (
+            0.45 * if_norm
+            + 0.275 * lof_norm
+            + 0.275 * mad_norm
+        )
 
     threshold_idx = max(1, int(math.ceil(float(contamination) * n)))
     sorted_idx = np.argsort(-ensemble_score, kind="stable")
@@ -407,12 +423,12 @@ def detect_anomalies(
         top_feats_idx = np.argsort(-row_contrib)[:3]
         drivers = []
         row_feat_dict = {
-            FEATURE_COLUMNS[f_i]: float(X_values[idx, f_i])
-            for f_i in range(len(FEATURE_COLUMNS))
+            active_features[f_i]: float(X_values[idx, f_i])
+            for f_i in range(len(active_features))
         }
 
         for f_i in top_feats_idx:
-            fname = FEATURE_COLUMNS[f_i]
+            fname = active_features[f_i]
             pct = round(100.0 * float(row_contrib[f_i]) / total_c, 1)
             direction = "high" if z_matrix[idx, f_i] >= 0 else "low"
             drivers.append({
@@ -464,22 +480,25 @@ def detect_anomalies(
     # --------------------------------------------------
 
     result.attrs["model_info"] = {
-        "model_name": MODEL_NAME,
+        "model_name": MODEL_NAME if include_ontology else "Zero-Ontology Contextual Tri-Model Ensemble (IF + LOF + MAD)",
         "model_version": MODEL_VERSION,
-        "learning_type": "Unsupervised Tri-Model Contextual Ensemble + XAI",
+        "include_ontology": bool(include_ontology),
+        "learning_type": "Unsupervised Tri-Model Contextual Ensemble + Split-Conformal XAI",
         "records_analyzed": len(result),
         "anomalies_detected": int(len(flagged_indices)),
         "contamination": float(contamination),
+        "conformal_alpha": float(alpha),
         "n_estimators": 200,
         "lof_neighbors": n_neighbors,
         "random_state": 42,
         "minimum_records": min_records,
-        "features": FEATURE_COLUMNS.copy(),
+        "features": active_features.copy(),
         "timeline_profile": timeline_profile,
         "score_explanation": (
             "Calibrated fusion of Isolation Forest, Local Outlier Factor, "
-            "and Robust MAD contextual deviations combined with Forensic Ontology salience. "
-            "Scores represent contextual unusualness, not proof of malicious intent."
+            "and Robust MAD contextual deviations paired with distribution-free "
+            "Split-Conformal p-value calibration. Scores represent contextual unusualness, "
+            "not proof of malicious intent."
         ),
         "limitations": [
             "Frequency and entropy baselines are computed relative to the uploaded dataset.",
@@ -488,6 +507,13 @@ def detect_anomalies(
             "The model does not independently establish malicious intent or actor identity.",
         ],
     }
+
+    result = calibrate_anomaly_dataframe(
+        result,
+        score_col="anomaly_score",
+        cal_scores=cal_scores,
+        alpha=float(alpha),
+    )
 
     result = result.drop(columns=["_orig_pos", "_ts_parsed"], errors="ignore")
 

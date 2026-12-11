@@ -3,11 +3,19 @@
 
     let currentCase = window.__INITIAL_CASE__ || null;
     let activeSeverity = "All";
-    let activeRange = "1H";
-    let triageStates = {}; // { evidence_id: "Isolated" | "Acknowledged" }
-    let charts = { sparkline: null, timeline: null, sources: null, categories: null };
+    let selectedBraidIdx = 0;
+    let conformalAlpha = 0.05;
+    let triageStates = {};
 
-    const views = ["overview", "storyline", "records", "analytics", "anomalies"];
+    const views = ["overview", "analytics", "storyline", "records", "anomalies"];
+
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
 
     function showAlert(message, isError) {
         const banner = document.getElementById("global-alert-banner");
@@ -19,16 +27,8 @@
             : "px-4 py-3 rounded-xl border text-xs flex items-center justify-between gap-3 bg-emerald-500/15 border-emerald-500/40 text-emerald-200";
     }
 
-    function escapeHtml(str) {
-        return String(str || "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
-
     // --------------------------------------------------------
-    // 1. SPA NAVIGATION (NO PAGE RELOADS)
+    // 1. SPA NAVIGATION
     // --------------------------------------------------------
     function switchView(viewName) {
         if (!views.includes(viewName)) viewName = "overview";
@@ -42,8 +42,8 @@
         const mob = document.getElementById("mobile-view-select");
         if (mob) mob.value = viewName;
 
-        if (viewName === "analytics") renderAnalyticsCharts();
-        if (viewName === "overview") renderOverviewSparkline();
+        if (viewName === "overview") renderDualHelix(selectedBraidIdx);
+        if (viewName === "analytics") renderConformalPhaseSpace();
     }
 
     document.querySelectorAll("#sidebar-nav .nav-btn").forEach(btn => {
@@ -52,54 +52,18 @@
     const mobSel = document.getElementById("mobile-view-select");
     if (mobSel) mobSel.addEventListener("change", () => switchView(mobSel.value));
 
-    document.querySelectorAll(".kpi-jump").forEach(card => {
-        card.addEventListener("click", () => switchView(card.getAttribute("data-jump")));
-    });
-
     // --------------------------------------------------------
-    // 2. SYSTEM ACTIVITY FEED
-    // --------------------------------------------------------
-    const activityLog = [];
-    function pushActivity(message, tone) {
-        const now = new Date().toISOString().slice(11, 19);
-        activityLog.unshift({ time: now, message, tone: tone || "cyan" });
-        if (activityLog.length > 18) activityLog.pop();
-        renderActivityFeed();
-    }
-
-    function renderActivityFeed() {
-        const box = document.getElementById("activity-feed");
-        if (!box) return;
-        const dotMap = {
-            cyan: "bg-cyan-400",
-            emerald: "bg-emerald-400",
-            amber: "bg-amber-400",
-            rose: "bg-rose-400",
-            violet: "bg-violet-400"
-        };
-        box.innerHTML = activityLog.map(item => `
-            <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-obsidian/70 border border-slate-800/80">
-                <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotMap[item.tone] || "bg-cyan-400"}"></span>
-                <div class="min-w-0 flex-1">
-                    <div class="text-slate-200 truncate">${escapeHtml(item.message)}</div>
-                    <div class="font-mono text-[10px] text-slate-500">${item.time} UTC</div>
-                </div>
-            </div>
-        `).join("");
-    }
-
-    // --------------------------------------------------------
-    // 3. HYDRATE ALL SECTIONS FROM CURRENT CASE
+    // 2. CASE HYDRATION
     // --------------------------------------------------------
     function hydrateCase(data) {
         if (!data || typeof data.total_records !== "number") return;
         currentCase = data;
         triageStates = {};
+        selectedBraidIdx = 0;
 
         const dsName = String(data.dataset_name || "Dataset");
         const caseIdStr = String(data.case_id || "—");
 
-        // Topbar & Sidebar metadata
         document.getElementById("sidebar-case-name").textContent = dsName;
         document.getElementById("sidebar-case-id").textContent = "ID: " + caseIdStr;
         document.getElementById("topbar-dataset-label").textContent = dsName;
@@ -109,336 +73,450 @@
         if (pdfView) pdfView.href = `/export/report/${caseIdStr}/view`;
         if (pdfDown) pdfDown.href = `/export/report/${caseIdStr}`;
 
-        // KPIs
-        const totalRec = Number.isFinite(Number(data.total_records)) ? Number(data.total_records) : 0;
-        const normRec = Number.isFinite(Number(data.normalized_events)) ? Number(data.normalized_events) : totalRec;
-        const anomCount = Array.isArray(data.anomalies) ? data.anomalies.length : 0;
-        const storyCount = Array.isArray(data.storylines) ? data.storylines.length : 0;
-        const bridgeCount = (data.graph_metrics && Number(data.graph_metrics.cross_source_bridge_edges)) || (Array.isArray(data.correlations) ? data.correlations.length : 0);
-        const afCount = Array.isArray(data.anti_forensic_indicators) ? data.anti_forensic_indicators.length : 0;
-        const compRatio = (data.graph_metrics && Number(data.graph_metrics.compression_ratio)) || 0;
+        const totalRec = Number(data.total_records) || 0;
+        const causalLinks = data.causal_links || [];
+        const causalSum = data.causal_summary || {};
+        const braids = data.mdl_braids || [];
+        const mdlMet = data.mdl_metrics || {};
+        const pts = data.phase_space_points || [];
+        const confCount = pts.filter(p => Number(p.conformal_p_value) <= conformalAlpha).length;
 
-        document.getElementById("kpi-total-records").textContent = totalRec.toLocaleString();
-        document.getElementById("kpi-normalized-events").textContent = normRec.toLocaleString();
-        document.getElementById("kpi-anomalies-flagged").textContent = anomCount.toLocaleString();
-        document.getElementById("kpi-storylines-count").textContent = storyCount.toLocaleString();
-        document.getElementById("kpi-bridges-sub").textContent = `${bridgeCount} semantic bridges`;
-        document.getElementById("kpi-anti-forensic-sub").textContent = `${afCount} anti-forensic signals`;
-        document.getElementById("kpi-compression-sub").textContent = `${compRatio}x pair compression`;
+        document.getElementById("helix-badge-records").textContent = `${totalRec.toLocaleString()} events`;
+        document.getElementById("helix-badge-suppression").textContent = `Δλ suppression: ${Number(causalSum.suppression_rate_pct || 0).toFixed(1)}%`;
+        document.getElementById("helix-badge-mdl").textContent = `MDL Ratio: ${Number(mdlMet.mdl_compression_ratio || 1.0).toFixed(2)}x`;
+        document.getElementById("helix-badge-conformal").textContent = `α=${conformalAlpha.toFixed(2)} Alerts: ${confCount}`;
 
-        document.getElementById("nav-count-storylines").textContent = storyCount;
+        document.getElementById("nav-count-links").textContent = causalLinks.length;
+        document.getElementById("nav-count-conformal").textContent = confCount;
+        document.getElementById("nav-count-storylines").textContent = braids.length;
         document.getElementById("nav-count-records").textContent = (data.records_preview || []).length;
-        document.getElementById("nav-count-anomalies").textContent = anomCount;
+        document.getElementById("nav-count-anomalies").textContent = (data.anomalies || []).length;
 
-        // Seed Activity Feed
-        activityLog.length = 0;
-        pushActivity(`Loaded ${totalRec} records (${dsName})`, "cyan");
-        pushActivity(`Synthesized ${storyCount} provenance storylines`, "emerald");
-        if (afCount > 0) pushActivity(`Flagged ${afCount} anti-forensic / VSS signals`, "amber");
-        pushActivity(`Contextual Ensemble flagged ${anomCount} anomalies`, "rose");
-
-        renderOverviewSparkline();
-        renderStorylineSection(0);
+        renderDualHelix(selectedBraidIdx);
+        renderConformalPhaseSpace();
+        renderMdlBraidSection(selectedBraidIdx);
         renderRecordsTable();
         renderAnomalyTable();
-        renderAnalyticsCharts();
     }
 
     // --------------------------------------------------------
-    // 3B. TIMESTAMP-MATCHED INCIDENT STORYLINE VIEW
+    // 3. DUAL-HELIX CAUSAL BRAID CANVAS (SVG)
     // --------------------------------------------------------
-    function renderStorylineSection(selectedIdx) {
+    function renderDualHelix(braidIdx) {
+        const svg = document.getElementById("dual-helix-svg");
+        const selector = document.getElementById("helix-braid-selector");
+        if (!svg || !currentCase) return;
+
+        const braids = currentCase.mdl_braids || [];
+        if (braidIdx >= braids.length) braidIdx = 0;
+        selectedBraidIdx = braidIdx;
+
+        if (selector) {
+            const buttons = [
+                `<button type="button" data-helix-idx="-1" class="hx-btn px-2.5 py-1 rounded-lg font-mono text-[11px] border cursor-pointer transition ${
+                    braidIdx === -1 ? "bg-cyan-500/20 border-cyan-500/45 text-cyan-300" : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                }">All Links (${(currentCase.causal_links || []).length})</button>`
+            ];
+            braids.slice(0, 6).forEach((b, idx) => {
+                buttons.push(
+                    `<button type="button" data-helix-idx="${idx}" class="hx-btn px-2.5 py-1 rounded-lg font-mono text-[11px] border cursor-pointer transition ${
+                        idx === braidIdx ? "bg-cyan-500/20 border-cyan-500/45 text-cyan-300 font-semibold" : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                    }">${escapeHtml(b.braid_id)}</button>`
+                );
+            });
+            selector.innerHTML = buttons.join("");
+            selector.querySelectorAll(".hx-btn").forEach(btn => {
+                btn.addEventListener("click", () => renderDualHelix(parseInt(btn.getAttribute("data-helix-idx"), 10)));
+            });
+        }
+
+        const activeLinks = (braidIdx >= 0 && braids[braidIdx])
+            ? (braids[braidIdx].links || []).slice(0, 36)
+            : (currentCase.causal_links || []).slice(0, 36);
+
+        const activeBraid = braids[braidIdx >= 0 ? braidIdx : 0] || null;
+
+        // Collect Windows & NTFS nodes chronologically from active links (or braid nodes fallback)
+        const winMap = new Map();
+        const ntfsMap = new Map();
+        activeLinks.forEach(lk => {
+            if (!winMap.has(lk.win_id)) {
+                winMap.set(lk.win_id, { id: lk.win_id, ts: lk.win_timestamp, label: lk.win_event_type || lk.win_role, role: lk.win_role });
+            }
+            if (!ntfsMap.has(lk.ntfs_id)) {
+                ntfsMap.set(lk.ntfs_id, { id: lk.ntfs_id, ts: lk.ntfs_timestamp, label: lk.ntfs_artifact || lk.ntfs_event_type, role: lk.ntfs_role });
+            }
+        });
+        if (winMap.size === 0 && activeBraid) {
+            (activeBraid.nodes || []).forEach(n => {
+                if ((n.source || "").toLowerCase().includes("ntfs")) {
+                    ntfsMap.set(n.evidence_id, { id: n.evidence_id, ts: n.timestamp, label: n.artifact_label, role: n.forensic_role });
+                } else {
+                    winMap.set(n.evidence_id, { id: n.evidence_id, ts: n.timestamp, label: n.event_type, role: n.forensic_role });
+                }
+            });
+        }
+
+        const winNodes = Array.from(winMap.values()).sort((a, b) => a.ts.localeCompare(b.ts)).slice(0, 18);
+        const ntfsNodes = Array.from(ntfsMap.values()).sort((a, b) => a.ts.localeCompare(b.ts)).slice(0, 18);
+
+        if (winNodes.length === 0 && ntfsNodes.length === 0) {
+            svg.innerHTML = `<text x="560" y="190" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="13">No cross-source Windows → NTFS causal excitation arcs in this slice.</text>`;
+            return;
+        }
+
+        const W_SVG = 1120;
+        const PAD_X = 85;
+        const USABLE_W = W_SVG - PAD_X * 2;
+        const Y_WIN = 92;
+        const Y_NTFS = 286;
+
+        // Global timestamp bounds for proportional helical projection
+        const allTs = [...winNodes, ...ntfsNodes].map(n => Date.parse(n.ts) || 0).filter(t => t > 0);
+        const minTs = allTs.length ? Math.min(...allTs) : 0;
+        const maxTs = allTs.length ? Math.max(...allTs) : 1;
+        const spanTs = Math.max(1000, maxTs - minTs);
+
+        function assignPositions(list, yPos) {
+            const out = new Map();
+            const k = list.length;
+            list.forEach((item, idx) => {
+                const tVal = Date.parse(item.ts) || 0;
+                const timeFrac = k > 1 ? 0.22 * ((tVal - minTs) / spanTs) + 0.78 * (idx / (k - 1)) : 0.5;
+                const x = PAD_X + timeFrac * USABLE_W;
+                out.set(item.id, { ...item, x, y: yPos });
+            });
+            return out;
+        }
+
+        const winPos = assignPositions(winNodes, Y_WIN);
+        const ntfsPos = assignPositions(ntfsNodes, Y_NTFS);
+
+        const parts = [];
+        // Defs + Strand Guides
+        parts.push(`
+            <defs>
+                <linearGradient id="winRail" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.15"/>
+                    <stop offset="50%" stop-color="#22d3ee" stop-opacity="0.75"/>
+                    <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.15"/>
+                </linearGradient>
+                <linearGradient id="ntfsRail" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#10b981" stop-opacity="0.15"/>
+                    <stop offset="50%" stop-color="#34d399" stop-opacity="0.75"/>
+                    <stop offset="100%" stop-color="#10b981" stop-opacity="0.15"/>
+                </linearGradient>
+            </defs>
+            <text x="20" y="24" fill="#22d3ee" font-family="JetBrains Mono" font-size="11" font-weight="600">UPPER HELIX · WINDOWS EVENT LOG (W)</text>
+            <line x1="20" y1="${Y_WIN}" x2="${W_SVG - 20}" y2="${Y_WIN}" stroke="url(#winRail)" stroke-width="2.5"/>
+            <text x="20" y="${Y_NTFS + 62}" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="600">LOWER HELIX · NTFS FILE SYSTEM ($MFT / N)</text>
+            <line x1="20" y1="${Y_NTFS}" x2="${W_SVG - 20}" y2="${Y_NTFS}" stroke="url(#ntfsRail)" stroke-width="2.5"/>
+        `);
+
+        // Causal Excitation Arcs (Cubic Bezier W -> N)
+        activeLinks.forEach((lk, idx) => {
+            const pW = winPos.get(lk.win_id);
+            const pN = ntfsPos.get(lk.ntfs_id);
+            if (!pW || !pN) return;
+
+            const dl = Math.max(0.05, Number(lk.delta_lambda || 0.1));
+            const sw = Math.min(5.2, Math.max(1.4, 1.2 + dl * 5.0));
+            const isHighAnti = dl >= 0.40 || lk.win_role === "CLOCK_MODIFICATION" || lk.ntfs_role === "DELETED_OR_UNALLOCATED_ARTIFACT";
+            const stroke = lk.sid_verified ? "#10b981" : (isHighAnti ? "#f43f5e" : "#22d3ee");
+            const dash = lk.sid_verified ? "" : 'stroke-dasharray="6,4"';
+            const midY = (pW.y + pN.y) / 2;
+            const dAttr = `M ${pW.x.toFixed(1)} ${pW.y + 8} C ${pW.x.toFixed(1)} ${midY}, ${pN.x.toFixed(1)} ${midY}, ${pN.x.toFixed(1)} ${pN.y - 8}`;
+
+            parts.push(
+                `<path d="${dAttr}" fill="none" stroke="${stroke}" stroke-width="${sw.toFixed(2)}" ${dash} stroke-opacity="0.72" class="helix-arc" data-link-idx="${idx}"/>`
+            );
+        });
+
+        // Windows Upper Nodes
+        winNodes.forEach((item, i) => {
+            const p = winPos.get(item.id);
+            const rawLbl = (item.label || item.id)
+                .replace("Windows Event ", "Evt ")
+                .replace("Group Membership Changed", "GrpMod")
+                .replace("User Account Created", "AcctNew")
+                .slice(0, 11);
+            const shortLbl = escapeHtml(rawLbl);
+            const tier = i % 3;
+            const lblY = tier === 0 ? (p.y - 16) : (tier === 1 ? (p.y - 30) : (p.y - 44));
+            parts.push(`
+                <g class="helix-node cursor-pointer" data-eid="${escapeHtml(item.id)}">
+                    <circle cx="${p.x.toFixed(1)}" cy="${p.y}" r="7.5" fill="#082f49" stroke="#22d3ee" stroke-width="2"/>
+                    <text x="${p.x.toFixed(1)}" y="${lblY}" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="9.5">${shortLbl}</text>
+                </g>
+            `);
+        });
+
+        // NTFS Lower Nodes
+        ntfsNodes.forEach((item, i) => {
+            const p = ntfsPos.get(item.id);
+            const baseName = (item.label || item.id).split("\\").pop().split("/").pop().slice(0, 15);
+            const lblY = (i % 2 === 0) ? (p.y + 21) : (p.y + 34);
+            const isDanger = item.role === "DELETED_OR_UNALLOCATED_ARTIFACT" || item.role === "EXECUTABLE_ARTIFACT";
+            parts.push(`
+                <g class="helix-node cursor-pointer" data-eid="${escapeHtml(item.id)}">
+                    <rect x="${(p.x - 6.5).toFixed(1)}" y="${p.y - 6.5}" width="13" height="13" rx="3" fill="${isDanger ? "#4c0519" : "#064e3b"}" stroke="${isDanger ? "#fb7185" : "#34d399"}" stroke-width="2"/>
+                    <text x="${p.x.toFixed(1)}" y="${lblY}" text-anchor="middle" fill="${isDanger ? "#fda4af" : "#a7f3d0"}" font-family="JetBrains Mono" font-size="9.5">${escapeHtml(baseName)}</text>
+                </g>
+            `);
+        });
+
+        svg.innerHTML = parts.join("");
+
+        function inspectArc(idx) {
+            const lk = activeLinks[idx];
+            if (!lk) return;
+            document.getElementById("ins-link-id").textContent = `${lk.link_id} (${lk.win_id.slice(0, 10)}→${lk.ntfs_id.slice(0, 10)})`;
+            document.getElementById("ins-dt").textContent = `${lk.dt_seconds >= 0 ? "+" : ""}${lk.dt_seconds} s (${lk.time_difference_minutes} min)`;
+            document.getElementById("ins-lambda").textContent = `${lk.lambda_forward} / ${lk.lambda_reverse} / Δλ=${lk.delta_lambda}`;
+            document.getElementById("ins-epoch").textContent = lk.epoch_placeholder_check || "VERIFIED_VALID";
+            document.getElementById("ins-sid").textContent = lk.attribution_status || "TEMPORAL_LEAD_ONLY";
+        }
+
+        svg.querySelectorAll(".helix-arc").forEach(el => {
+            const idx = parseInt(el.getAttribute("data-link-idx"), 10);
+            el.addEventListener("mouseenter", () => inspectArc(idx));
+            el.addEventListener("click", () => {
+                inspectArc(idx);
+                const lk = activeLinks[idx];
+                const matchingBraid = braids.find(b =>
+                    (b.nodes || []).some(n => n.evidence_id === lk.win_id || n.evidence_id === lk.ntfs_id)
+                ) || activeBraid;
+                if (matchingBraid) openBraidProofDrawer(matchingBraid);
+            });
+        });
+
+        svg.querySelectorAll(".helix-node").forEach(el => {
+            el.addEventListener("click", () => {
+                const eid = el.getAttribute("data-eid");
+                const rec = (currentCase.records_preview || []).find(r => r.evidence_id === eid);
+                if (rec) openRecordDrawer(rec);
+                else if (activeBraid) openBraidProofDrawer(activeBraid);
+            });
+        });
+
+        if (activeLinks.length > 0) inspectArc(0);
+    }
+
+    // --------------------------------------------------------
+    // 4. CONFORMAL PHASE-SPACE HORIZON PLOT (SVG)
+    // --------------------------------------------------------
+    function renderConformalPhaseSpace() {
+        const svg = document.getElementById("conformal-phase-svg");
+        const slider = document.getElementById("conformal-alpha-slider");
+        if (!svg || !currentCase) return;
+
+        if (slider) conformalAlpha = parseFloat(slider.value);
+        const alphaLabel = document.getElementById("conformal-alpha-val");
+        if (alphaLabel) alphaLabel.textContent = `α = ${conformalAlpha.toFixed(2)}`;
+
+        const pts = currentCase.phase_space_points || [];
+        if (pts.length === 0) {
+            svg.innerHTML = `<text x="550" y="205" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="13">No calibration points available.</text>`;
+            return;
+        }
+
+        const flaggedPts = pts.filter(p => Number(p.conformal_p_value) <= conformalAlpha);
+        const jointPts = flaggedPts.filter(p => Number(p.delta_lambda) > 0.05);
+
+        document.getElementById("phase-flagged-pill").textContent = `${flaggedPts.length} conformal alerts (p ≤ ${conformalAlpha.toFixed(2)})`;
+        document.getElementById("phase-joint-pill").textContent = `${jointPts.length} causal+conformal leads`;
+        document.getElementById("nav-count-conformal").textContent = flaggedPts.length;
+        document.getElementById("helix-badge-conformal").textContent = `α=${conformalAlpha.toFixed(2)} Alerts: ${flaggedPts.length}`;
+
+        const W = 1100;
+        const H = 410;
+        const ML = 75, MR = 35, MT = 28, MB = 52;
+        const PW = W - ML - MR;
+        const PH = H - MT - MB;
+
+        const lifts = pts.map(p => Number(p.delta_lambda || 0));
+        const minX = Math.min(-0.2, Math.min(...lifts) - 0.05);
+        const maxX = Math.max(0.6, Math.max(...lifts) + 0.08);
+        const spanX = Math.max(0.4, maxX - minX);
+
+        const xMap = v => ML + ((v - minX) / spanX) * PW;
+        const yMap = v => MT + (1.0 - Math.max(0.0, Math.min(1.0, v))) * PH;
+
+        const horizonScore = 1.0 - conformalAlpha;
+        const yHorizon = yMap(horizonScore);
+        const xZero = xMap(0.05);
+
+        const parts = [];
+        // Grid lines
+        [0.0, 0.25, 0.50, 0.75, 0.90, 1.0].forEach(yv => {
+            const yy = yMap(yv);
+            parts.push(`<line x1="${ML}" y1="${yy.toFixed(1)}" x2="${W - MR}" y2="${yy.toFixed(1)}" stroke="#1e293b" stroke-width="1"/>`);
+            parts.push(`<text x="${ML - 10}" y="${(yy + 4).toFixed(1)}" text-anchor="end" fill="#64748b" font-family="JetBrains Mono" font-size="10">${yv.toFixed(2)}</text>`);
+        });
+
+        // X-axis numeric ticks + Causal lift threshold vertical line (Delta_lambda = 0.05)
+        const tickCount = 6;
+        for (let t = 0; t <= tickCount; t++) {
+            const xv = minX + (spanX * t) / tickCount;
+            const xx = xMap(xv);
+            parts.push(`<line x1="${xx.toFixed(1)}" y1="${MT}" x2="${xx.toFixed(1)}" y2="${H - MB}" stroke="#1e293b" stroke-width="0.8"/>`);
+            parts.push(`<text x="${xx.toFixed(1)}" y="${H - MB + 16}" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9.5">${xv.toFixed(2)}</text>`);
+        }
+        parts.push(`<line x1="${xZero.toFixed(1)}" y1="${MT}" x2="${xZero.toFixed(1)}" y2="${H - MB}" stroke="#38bdf8" stroke-dasharray="4,4" stroke-width="1.2" stroke-opacity="0.6"/>`);
+        parts.push(`<text x="${(xZero + 6).toFixed(1)}" y="${H - MB - 10}" fill="#7dd3fc" font-family="JetBrains Mono" font-size="9.5">Δλ = 0.05 Causal Cutoff</text>`);
+
+        // Conformal Alarm Shaded Region above Horizon
+        parts.push(`<rect x="${ML}" y="${MT}" width="${PW}" height="${Math.max(0, yHorizon - MT).toFixed(1)}" fill="rgba(244, 63, 94, 0.08)"/>`);
+        parts.push(`<line x1="${ML}" y1="${yHorizon.toFixed(1)}" x2="${W - MR}" y2="${yHorizon.toFixed(1)}" stroke="#f43f5e" stroke-width="2" stroke-dasharray="7,4"/>`);
+        parts.push(`<text x="${W - MR - 8}" y="${(yHorizon - 7).toFixed(1)}" text-anchor="end" fill="#fda4af" font-family="JetBrains Mono" font-size="10.5" font-weight="600">CONFORMAL HORIZON 1 − α = ${horizonScore.toFixed(2)}</text>`);
+
+        // Axes labels
+        parts.push(`<line x1="${ML}" y1="${MT}" x2="${ML}" y2="${H - MB}" stroke="#475569" stroke-width="1.5"/>`);
+        parts.push(`<line x1="${ML}" y1="${H - MB}" x2="${W - MR}" y2="${H - MB}" stroke="#475569" stroke-width="1.5"/>`);
+        parts.push(`<text x="${(ML + PW / 2).toFixed(1)}" y="${H - 14}" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="11">Asymmetric Hawkes Causal Lift (Δλ = λ_W→N − λ_N→W)</text>`);
+        parts.push(`<text x="18" y="${(MT + PH / 2).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="11" transform="rotate(-90 18 ${(MT + PH / 2).toFixed(1)})">Conformal Non-Conformity (1 − p_i)</text>`);
+
+        // Plot events
+        pts.forEach((pt, idx) => {
+            const cx = xMap(Number(pt.delta_lambda || 0));
+            const cy = yMap(Number(pt.nonconformity_score || 0));
+            const isAlert = Number(pt.conformal_p_value) <= conformalAlpha;
+            const isCausalAlert = isAlert && Number(pt.delta_lambda) > 0.05;
+            const fill = isCausalAlert ? "#f43f5e" : (isAlert ? "#f59e0b" : "#22d3ee");
+            const r = isCausalAlert ? 5.2 : (isAlert ? 4.3 : 2.9);
+            const op = isAlert ? 0.92 : 0.42;
+
+            parts.push(
+                `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${op}" stroke="#0f172a" stroke-width="0.8" class="phase-dot" data-pt-idx="${idx}"/>`
+            );
+        });
+
+        svg.innerHTML = parts.join("");
+
+        svg.querySelectorAll(".phase-dot").forEach(el => {
+            const idx = parseInt(el.getAttribute("data-pt-idx"), 10);
+            const pt = pts[idx];
+            el.addEventListener("mouseenter", () => {
+                const strip = document.getElementById("phase-hover-strip");
+                if (strip && pt) {
+                    strip.textContent = `${pt.evidence_id} | ${pt.event_type} (${pt.forensic_role}) | Δλ=${Number(pt.delta_lambda).toFixed(3)} | 1−p_i=${Number(pt.nonconformity_score).toFixed(4)} | p_i=${Number(pt.conformal_p_value).toFixed(5)}`;
+                }
+            });
+            el.addEventListener("click", () => {
+                if (!pt) return;
+                const rec = (currentCase.records_preview || []).find(r => r.evidence_id === pt.evidence_id);
+                if (rec) openRecordDrawer(rec);
+            });
+        });
+    }
+
+    document.getElementById("conformal-alpha-slider")?.addEventListener("input", renderConformalPhaseSpace);
+
+    // --------------------------------------------------------
+    // 5. MDL CAUSAL BRAIDS SECTION
+    // --------------------------------------------------------
+    function renderMdlBraidSection(selectedIdx) {
         if (!currentCase) return;
-        const storylines = currentCase.storylines || [];
+        const braids = currentCase.mdl_braids || [];
+        if (selectedIdx < 0 || selectedIdx >= braids.length) selectedIdx = 0;
+
         const pillsBox = document.getElementById("storyline-pills");
         const listBox = document.getElementById("storyline-timeline-list");
         const bridgesBody = document.getElementById("bridges-table-body");
 
         if (pillsBox) {
-            pillsBox.innerHTML = storylines.map((sl, idx) => `
+            pillsBox.innerHTML = braids.map((b, idx) => `
                 <button type="button" data-sl-idx="${idx}" class="sl-select-btn px-3 py-1 rounded-lg font-mono text-xs border cursor-pointer transition ${
                     idx === selectedIdx
                         ? "bg-cyan-500/20 border-cyan-500/45 text-cyan-300 font-semibold"
                         : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
-                }">${escapeHtml(sl.storyline_id)} (${sl.node_count})</button>
+                }">${escapeHtml(b.braid_id)} (${b.node_count})</button>
             `).join("");
             pillsBox.querySelectorAll(".sl-select-btn").forEach(btn => {
-                btn.addEventListener("click", () => renderStorylineSection(parseInt(btn.getAttribute("data-sl-idx"), 10)));
+                btn.addEventListener("click", () => renderMdlBraidSection(parseInt(btn.getAttribute("data-sl-idx"), 10)));
             });
         }
 
-        const sl = storylines[selectedIdx] || null;
-        if (!sl) {
-            document.getElementById("sl-badge").textContent = "NO STORYLINE";
-            document.getElementById("sl-title").textContent = "No multi-artifact storyline matched in this dataset.";
-            document.getElementById("sl-span").textContent = "Span: 0 min";
-            document.getElementById("sl-score").textContent = "Score: —";
+        const br = braids[selectedIdx] || null;
+        if (!br) {
+            document.getElementById("sl-badge").textContent = "NO BRAID";
+            document.getElementById("sl-title").textContent = "No causal Windows → NTFS braids detected.";
+            document.getElementById("sl-mdl-bits").textContent = "MDL: —";
+            document.getElementById("sl-sid-state").textContent = "TEMPORAL_LEAD_ONLY";
             document.getElementById("sl-hyp-inv").textContent = "—";
             document.getElementById("sl-hyp-ben").textContent = "—";
             document.getElementById("sl-step-count").textContent = "0 steps";
-            if (listBox) listBox.innerHTML = `<div class="text-xs text-slate-500">Upload a multi-source dataset or run the Teacher / NIST demo.</div>`;
+            if (listBox) listBox.innerHTML = `<div class="text-xs text-slate-500">Upload multi-source Windows & NTFS logs or run a demo dataset.</div>`;
         } else {
-            document.getElementById("sl-badge").textContent = `${sl.storyline_id} · ${(sl.sources || []).join(" ↔ ")}`;
-            document.getElementById("sl-title").textContent = sl.storyline_title;
-            document.getElementById("sl-span").textContent = `Span: ${sl.span_minutes} min`;
-            document.getElementById("sl-score").textContent = `Score: ${Number(sl.storyline_score).toFixed(2)}`;
-            document.getElementById("sl-hyp-inv").textContent = sl.investigative_hypothesis;
-            document.getElementById("sl-hyp-ben").textContent = sl.benign_counter_hypothesis;
-            const steps = sl.timeline_steps || [];
-            document.getElementById("sl-step-count").textContent = `${steps.length} chronological steps`;
+            document.getElementById("sl-badge").textContent = `${br.braid_id} · Δλ_max=${Number(br.max_delta_lambda).toFixed(3)} · p_min=${Number(br.min_conformal_p).toFixed(4)}`;
+            document.getElementById("sl-title").textContent = br.braid_title;
+            document.getElementById("sl-mdl-bits").textContent = `MDL: ${br.mdl_raw_bits}→${br.mdl_compressed_bits} bits (${br.mdl_compression_ratio}x)`;
+            const sidEl = document.getElementById("sl-sid-state");
+            sidEl.textContent = br.attribution_state;
+            sidEl.className = br.sid_verified
+                ? "px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300"
+                : "px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300";
 
+            document.getElementById("sl-hyp-inv").textContent = br.h1_intrusion;
+            document.getElementById("sl-hyp-ben").textContent = br.h0_benign;
+
+            const steps = br.nodes || [];
+            document.getElementById("sl-step-count").textContent = `${steps.length} nodes (${br.causal_arc_count} causal arcs)`;
             if (listBox) {
                 listBox.innerHTML = steps.map((st, idx) => {
                     const isNtfs = (st.source || "").toLowerCase().includes("ntfs");
-                    const isAnom = st.anomaly_label === "Anomaly";
-                    const dotCol = isAnom ? "bg-rose-400" : (isNtfs ? "bg-emerald-400" : "bg-cyan-400");
+                    const isAlert = Number(st.conformal_p_value) <= conformalAlpha;
+                    const dotCol = isAlert ? "bg-rose-400" : (isNtfs ? "bg-emerald-400" : "bg-cyan-400");
                     const srcBadge = isNtfs
                         ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono text-[10px]">NTFS</span>`
                         : `<span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px]">WINDOWS</span>`;
                     const deltaTag = idx === 0
-                        ? `<span class="font-mono text-[10px] text-slate-400">T+0.0s (Origin)</span>`
+                        ? `<span class="font-mono text-[10px] text-slate-400">T+0.0s</span>`
                         : `<span class="font-mono text-[10px] px-2 py-0.5 rounded bg-violet-500/15 text-violet-300">+${st.delta_seconds ?? 0}s</span>`;
                     return `
                         <div class="flex items-start gap-3 p-3.5 rounded-xl bg-obsidian/80 border border-slate-800/90 hover:border-cyan-500/40 transition">
-                            <div class="flex flex-col items-center pt-1">
-                                <span class="w-2.5 h-2.5 rounded-full ${dotCol}"></span>
-                            </div>
+                            <span class="w-2.5 h-2.5 rounded-full mt-1.5 ${dotCol}"></span>
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center justify-between flex-wrap gap-2">
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <span class="font-mono text-[11px] text-slate-300">${escapeHtml((st.timestamp || "").slice(0, 19).replace("T", " "))}</span>
                                         ${deltaTag}
                                         ${srcBadge}
-                                        ${isAnom ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px]">ANOMALY</span>` : ""}
+                                        <span class="font-mono text-[10px] text-amber-300">p=${Number(st.conformal_p_value || 1.0).toFixed(4)}</span>
                                     </div>
                                     <span class="font-mono text-[10px] text-slate-500">${escapeHtml(st.evidence_id)}</span>
                                 </div>
-                                <div class="mt-1.5 flex items-center justify-between flex-wrap gap-2">
-                                    <div>
-                                        <span class="text-xs font-semibold text-white">${escapeHtml(st.event_type)}</span>
-                                        <span class="text-xs text-slate-400"> · ${escapeHtml(st.artifact_label)}</span>
-                                    </div>
-                                    <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-800 text-cyan-300">${escapeHtml(st.match_reason || st.forensic_role)}</span>
+                                <div class="mt-1.5 text-xs">
+                                    <span class="font-semibold text-white">${escapeHtml(st.event_type)}</span>
+                                    <span class="text-slate-400"> · ${escapeHtml(st.artifact_label)}</span>
                                 </div>
                             </div>
                         </div>
                     `;
                 }).join("");
             }
+
+            const proofBtn = document.getElementById("btn-open-selected-proof");
+            if (proofBtn) proofBtn.onclick = () => openBraidProofDrawer(br);
         }
 
-        // Cross-source timestamp-matched bridges table
-        const corrs = currentCase.correlations || [];
-        document.getElementById("bridges-count-badge").textContent = `${corrs.length} matched pairs`;
+        const links = currentCase.causal_links || [];
+        document.getElementById("bridges-count-badge").textContent = `${links.length} causal links (Δλ ≥ 0.05)`;
         if (bridgesBody) {
-            bridgesBody.innerHTML = corrs.slice(0, 30).map(c => `
+            bridgesBody.innerHTML = links.slice(0, 35).map(lk => `
                 <tr class="hover:bg-cyan-500/5">
-                    <td class="py-2.5 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml(c.cluster_id)}</td>
-                    <td class="py-2.5 px-4 font-mono text-[11px] text-slate-300">${Number(c.time_difference_minutes || 0).toFixed(2)} min</td>
-                    <td class="py-2.5 px-4 text-slate-200">${escapeHtml(c.causal_direction || "—")}</td>
-                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 font-mono text-[10px]">${escapeHtml(c.bridge_type || "Temporal")}</span></td>
-                    <td class="py-2.5 px-4 font-mono text-emerald-300 font-semibold">${Number(c.semantic_bridge_score || 0).toFixed(2)}</td>
+                    <td class="py-2.5 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml(lk.link_id)}</td>
+                    <td class="py-2.5 px-4 font-mono text-[11px] text-slate-300">${lk.dt_seconds >= 0 ? "+" : ""}${lk.dt_seconds}s</td>
+                    <td class="py-2.5 px-4 text-slate-200">${escapeHtml(lk.win_role)} → ${escapeHtml(lk.ntfs_role)}</td>
+                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-full ${lk.sid_verified ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"} font-mono text-[10px]">${escapeHtml(lk.attribution_status)}</span></td>
+                    <td class="py-2.5 px-4 font-mono text-emerald-300 font-semibold">${Number(lk.delta_lambda).toFixed(3)}</td>
                 </tr>
-            `).join("") || `<tr><td colspan="5" class="py-6 text-center text-slate-500">No cross-source timestamp bridges detected.</td></tr>`;
+            `).join("") || `<tr><td colspan="5" class="py-6 text-center text-slate-500">No positive asymmetric Hawkes causal links retained.</td></tr>`;
         }
     }
 
     // --------------------------------------------------------
-    // 4. CHART.JS VISUALIZATIONS
-    // --------------------------------------------------------
-    function chartAvailable() {
-        return typeof window.Chart !== "undefined";
-    }
-
-    function renderOverviewSparkline() {
-        const canvas = document.getElementById("chart-overview-sparkline");
-        if (!canvas || !currentCase || !chartAvailable()) return;
-
-        const profile = currentCase.timeline_profile || [];
-        const labels = profile.map(p => (p.timestamp || "").slice(11, 16) || "T");
-        const counts = profile.map(p => p.event_count || 0);
-        const peak = counts.length ? Math.max(...counts) : 0;
-        document.getElementById("sparkline-peak-badge").textContent = `Peak: ${peak} ev/bin`;
-
-        if (charts.sparkline) charts.sparkline.destroy();
-        const ctx = canvas.getContext("2d");
-        const grad = ctx.createLinearGradient(0, 0, 0, 220);
-        grad.addColorStop(0, "rgba(6, 182, 212, 0.36)");
-        grad.addColorStop(1, "rgba(6, 182, 212, 0.0)");
-
-        charts.sparkline = new Chart(ctx, {
-            type: "line",
-            data: {
-                labels,
-                datasets: [{
-                    label: "Event Density",
-                    data: counts,
-                    borderColor: "#06b6d4",
-                    backgroundColor: grad,
-                    borderWidth: 2,
-                    fill: true,
-                    tension: 0.35,
-                    pointRadius: 0,
-                    pointHoverRadius: 4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { grid: { display: false }, ticks: { color: "#64748b", maxTicksLimit: 8, font: { family: "JetBrains Mono", size: 10 } } },
-                    y: { grid: { color: "rgba(51,65,85,0.35)" }, ticks: { color: "#64748b", font: { family: "JetBrains Mono", size: 10 } } }
-                }
-            }
-        });
-    }
-
-    function renderAnalyticsCharts() {
-        if (!currentCase || !chartAvailable()) return;
-
-        // 4a. Multi-series Event Timeline
-        const tlCanvas = document.getElementById("chart-timeline");
-        if (tlCanvas) {
-            const fullProfile = currentCase.timeline_profile || [];
-            let sliceRatio = 1.0;
-            if (activeRange === "1H") sliceRatio = 0.55;
-            else if (activeRange === "24H") sliceRatio = 0.85;
-            const take = Math.max(4, Math.ceil(fullProfile.length * sliceRatio));
-            const profile = fullProfile.slice(-take);
-
-            const labels = profile.map(p => (p.timestamp || "").slice(11, 16) || "T");
-            const volumes = profile.map(p => p.event_count || 0);
-            const entropies = profile.map(p => +(p.mean_entropy * 10).toFixed(2));
-            const peaks = profile.map(p => +(p.max_anomaly * 40).toFixed(2));
-
-            document.getElementById("analytics-range-pill").textContent = `Window: ${activeRange} (${profile.length} bins)`;
-
-            if (charts.timeline) charts.timeline.destroy();
-            charts.timeline = new Chart(tlCanvas.getContext("2d"), {
-                type: "line",
-                data: {
-                    labels,
-                    datasets: [
-                        {
-                            label: "Event Volume",
-                            data: volumes,
-                            borderColor: "#06b6d4",
-                            backgroundColor: "rgba(6, 182, 212, 0.16)",
-                            fill: true,
-                            tension: 0.35,
-                            borderWidth: 2
-                        },
-                        {
-                            label: "Entropy Index (x10)",
-                            data: entropies,
-                            borderColor: "#8b5cf6",
-                            backgroundColor: "rgba(139, 92, 246, 0.10)",
-                            fill: true,
-                            tension: 0.35,
-                            borderWidth: 2
-                        },
-                        {
-                            label: "Anomaly Risk (x40)",
-                            data: peaks,
-                            borderColor: "#f43f5e",
-                            borderDash: [4, 4],
-                            tension: 0.3,
-                            borderWidth: 2,
-                            pointRadius: 2
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: "index", intersect: false },
-                    plugins: {
-                        legend: { labels: { color: "#cbd5e1", font: { size: 11 } } }
-                    },
-                    scales: {
-                        x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } } },
-                        y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } } }
-                    }
-                }
-            });
-        }
-
-        // 4b. Source Distribution Doughnut
-        const srcCanvas = document.getElementById("chart-sources");
-        if (srcCanvas) {
-            const sc = currentCase.source_counts || {};
-            const labels = Object.keys(sc);
-            const vals = Object.values(sc);
-            if (charts.sources) charts.sources.destroy();
-            charts.sources = new Chart(srcCanvas.getContext("2d"), {
-                type: "doughnut",
-                data: {
-                    labels,
-                    datasets: [{
-                        data: vals,
-                        backgroundColor: ["#06b6d4", "#8b5cf6", "#10b981", "#f59e0b"],
-                        borderColor: "#0f172a",
-                        borderWidth: 3
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: "66%",
-                    plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", padding: 14, font: { size: 11 } } } }
-                }
-            });
-        }
-
-        // 4c. Volume by Category Bar Chart
-        const catCanvas = document.getElementById("chart-categories");
-        if (catCanvas) {
-            const rc = currentCase.role_counts || {};
-            const labels = Object.keys(rc).map(k => k.replace(/_/g, " ").slice(0, 18));
-            const vals = Object.values(rc);
-            if (charts.categories) charts.categories.destroy();
-            charts.categories = new Chart(catCanvas.getContext("2d"), {
-                type: "bar",
-                data: {
-                    labels,
-                    datasets: [{
-                        label: "Records",
-                        data: vals,
-                        backgroundColor: "rgba(139, 92, 246, 0.72)",
-                        borderColor: "#a78bfa",
-                        borderWidth: 1,
-                        borderRadius: 6
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        x: { grid: { display: false }, ticks: { color: "#94a3b8", font: { size: 10 } } },
-                        y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } } }
-                    }
-                }
-            });
-        }
-    }
-
-    document.querySelectorAll("#time-range-toggles .range-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-            activeRange = btn.getAttribute("data-range");
-            document.querySelectorAll("#time-range-toggles .range-btn").forEach(b => {
-                const isAct = b === btn;
-                b.className = isAct
-                    ? "range-btn px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-cyan-500 text-slate-950 cursor-pointer"
-                    : "range-btn px-3 py-1 rounded-lg text-xs font-mono font-semibold text-slate-400 hover:text-white cursor-pointer";
-            });
-            renderAnalyticsCharts();
-        });
-    });
-
-    // --------------------------------------------------------
-    // 5. RECORD PROCESSING TABLE & FILTERS
+    // 6. EVIDENCE LEDGER TABLE
     // --------------------------------------------------------
     function severityBadge(sev) {
         if (sev === "Critical") return `<span class="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-300 font-mono text-[10px]">Critical</span>`;
@@ -466,17 +544,18 @@
 
         tbody.innerHTML = rows.slice(0, 150).map(r => `
             <tr data-eid="${escapeHtml(r.evidence_id)}" class="record-row hover:bg-cyan-500/5 transition cursor-pointer">
-                <td class="py-2.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(r.timestamp.slice(0, 19).replace("T", " "))}</td>
-                <td class="py-2.5 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml(r.evidence_id.slice(0, 18))}</td>
+                <td class="py-2.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml((r.timestamp || "").slice(0, 19).replace("T", " "))}</td>
+                <td class="py-2.5 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml((r.evidence_id || "").slice(0, 18))}</td>
                 <td class="py-2.5 px-4 text-slate-300">${escapeHtml(r.source)}</td>
                 <td class="py-2.5 px-4">
                     <div class="font-medium text-slate-100">${escapeHtml(r.event_type)}</div>
                     <div class="font-mono text-[10px] text-slate-500">${escapeHtml(r.forensic_role)}</div>
                 </td>
-                <td class="py-2.5 px-4 font-mono text-slate-200">${Number(r.anomaly_score).toFixed(3)}</td>
+                <td class="py-2.5 px-4 font-mono ${Number(r.delta_lambda) > 0.05 ? "text-cyan-300" : "text-slate-500"}">${Number(r.delta_lambda || 0).toFixed(3)}</td>
+                <td class="py-2.5 px-4 font-mono ${Number(r.conformal_p_value) <= conformalAlpha ? "text-rose-300 font-semibold" : "text-slate-300"}">${Number(r.conformal_p_value || 1.0).toFixed(4)}</td>
                 <td class="py-2.5 px-4">${severityBadge(r.severity)}</td>
             </tr>
-        `).join("") || `<tr><td colspan="6" class="py-8 text-center text-slate-500">No records match the current filter.</td></tr>`;
+        `).join("") || `<tr><td colspan="7" class="py-8 text-center text-slate-500">No records match filter.</td></tr>`;
 
         tbody.querySelectorAll(".record-row").forEach(tr => {
             tr.addEventListener("click", () => {
@@ -502,7 +581,7 @@
     });
 
     // --------------------------------------------------------
-    // 6. ANOMALY DETECTION THRESHOLD SLIDER & TRIAGE ACTIONS
+    // 7. CONFORMAL & CXAI TRIAGE VIEW
     // --------------------------------------------------------
     function renderAnomalyTable() {
         const tbody = document.getElementById("anomaly-table-body");
@@ -513,13 +592,14 @@
         document.getElementById("anomaly-slider-value").textContent = thresh.toFixed(2);
 
         const flagged = (currentCase.records_preview || [])
-            .filter(r => Number(r.anomaly_score) >= thresh)
-            .sort((a, b) => b.anomaly_score - a.anomaly_score);
+            .filter(r => Math.max(Number(r.nonconformity_score || 0), Number(r.anomaly_score || 0)) >= thresh)
+            .sort((a, b) => Number(b.nonconformity_score || 0) - Number(a.nonconformity_score || 0));
 
         document.getElementById("anomaly-threshold-count").textContent = `${flagged.length} active alerts`;
 
         tbody.innerHTML = flagged.slice(0, 100).map(r => {
-            const pct = Math.min(100, Math.round(Number(r.anomaly_score) * 100));
+            const nonc = Number(r.nonconformity_score || r.anomaly_score || 0);
+            const pct = Math.min(100, Math.round(nonc * 100));
             const state = triageStates[r.evidence_id] || "Open";
             const stateBadge = state === "Isolated"
                 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono text-[10px]">Isolated</span>`
@@ -529,12 +609,12 @@
 
             return `
                 <tr data-eid="${escapeHtml(r.evidence_id)}" class="anom-row hover:bg-slate-800/40 transition cursor-pointer">
-                    <td class="py-3 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml(r.evidence_id.slice(0, 18))}</td>
+                    <td class="py-3 px-4 font-mono text-[11px] text-cyan-300">${escapeHtml((r.evidence_id || "").slice(0, 18))}</td>
                     <td class="py-3 px-4">
                         <div class="font-medium text-slate-100">${escapeHtml(r.event_type)}</div>
                         <div class="font-mono text-[10px] text-slate-400">${escapeHtml(r.forensic_role)}</div>
                     </td>
-                    <td class="py-3 px-4 min-w-[160px]">
+                    <td class="py-3 px-4 min-w-[150px]">
                         <div class="flex items-center gap-2">
                             <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
                                 <div class="h-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500" style="width:${pct}%"></div>
@@ -542,6 +622,7 @@
                             <span class="font-mono text-[11px] text-slate-200 w-10 text-right">${pct}%</span>
                         </div>
                     </td>
+                    <td class="py-3 px-4 font-mono text-rose-300">${Number(r.conformal_p_value || 1.0).toFixed(4)}</td>
                     <td class="py-3 px-4">${stateBadge}</td>
                     <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                         <button type="button" data-action="Isolated" data-id="${escapeHtml(r.evidence_id)}" class="triage-btn px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 text-[11px] font-medium cursor-pointer">Isolate</button>
@@ -549,15 +630,12 @@
                     </td>
                 </tr>
             `;
-        }).join("") || `<tr><td colspan="5" class="py-8 text-center text-slate-500">No records exceed threshold ${thresh.toFixed(2)}.</td></tr>`;
+        }).join("") || `<tr><td colspan="6" class="py-8 text-center text-slate-500">No records exceed cutoff ${thresh.toFixed(2)}.</td></tr>`;
 
         tbody.querySelectorAll(".triage-btn").forEach(btn => {
             btn.addEventListener("click", (e) => {
                 e.stopPropagation();
-                const id = btn.getAttribute("data-id");
-                const act = btn.getAttribute("data-action");
-                triageStates[id] = act;
-                pushActivity(`${act} artifact ${id.slice(0, 14)}`, act === "Isolated" ? "rose" : "emerald");
+                triageStates[btn.getAttribute("data-id")] = btn.getAttribute("data-action");
                 renderAnomalyTable();
             });
         });
@@ -573,7 +651,7 @@
     document.getElementById("anomaly-slider")?.addEventListener("input", renderAnomalyTable);
 
     // --------------------------------------------------------
-    // 7. SLIDE-OVER INSPECTION DRAWER (METADATA, STORYLINES, COPILOT)
+    // 8. DUAL-HYPOTHESIS FORENSIC PROOF & XAI DRAWER
     // --------------------------------------------------------
     const drawer = document.getElementById("detail-drawer");
     function openDrawer(badge, title, htmlBody) {
@@ -582,11 +660,57 @@
         document.getElementById("drawer-body").innerHTML = htmlBody;
         drawer.classList.remove("hidden");
     }
-    function closeDrawer() {
-        drawer.classList.add("hidden");
-    }
+    function closeDrawer() { drawer.classList.add("hidden"); }
     document.getElementById("drawer-close")?.addEventListener("click", closeDrawer);
     document.getElementById("drawer-backdrop")?.addEventListener("click", closeDrawer);
+
+    function openBraidProofDrawer(braid) {
+        const checksHtml = (braid.verification_checks || []).map(c => `
+            <li class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">• ${escapeHtml(c)}</li>
+        `).join("");
+
+        openDrawer(`FORENSIC PROOF · ${braid.braid_id}`, braid.braid_title, `
+            <div class="grid grid-cols-2 gap-2.5 font-mono">
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <div class="text-[10px] text-slate-500">MIN CONFORMAL p-VALUE</div>
+                    <div class="text-rose-300 font-bold text-sm mt-0.5">p = ${Number(braid.min_conformal_p).toFixed(5)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <div class="text-[10px] text-slate-500">MAX CAUSAL LIFT &Delta;&lambda;</div>
+                    <div class="text-cyan-300 font-bold text-sm mt-0.5">${Number(braid.max_delta_lambda).toFixed(4)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <div class="text-[10px] text-slate-500">MDL COMPRESSION</div>
+                    <div class="text-violet-300 mt-0.5">${braid.mdl_raw_bits} → ${braid.mdl_compressed_bits} bits (${braid.mdl_compression_ratio}x)</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <div class="text-[10px] text-slate-500">ATTRIBUTION GUARD</div>
+                    <div class="${braid.sid_verified ? "text-emerald-300" : "text-amber-300"} mt-0.5">${escapeHtml(braid.attribution_state)}</div>
+                </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 font-mono">
+                <div class="text-[10px] text-slate-500">SOURCE SHA-256 PROVENANCE DIGEST</div>
+                <div class="text-cyan-300 text-[11px] break-all mt-1">${escapeHtml(braid.sha256_root)}</div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3">
+                <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30">
+                    <div class="font-mono text-[10px] text-rose-300 uppercase mb-1">H1 · Targeted Intrusion Lead Hypothesis</div>
+                    <div class="text-slate-200 leading-relaxed">${escapeHtml(braid.h1_intrusion)}</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                    <div class="font-mono text-[10px] text-emerald-300 uppercase mb-1">H0 · Benign System Noise Alternative</div>
+                    <div class="text-slate-200 leading-relaxed">${escapeHtml(braid.h0_benign)}</div>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <div class="font-mono text-[10px] text-slate-400 uppercase">Verification Audit Checklist</div>
+                <ul class="space-y-1.5">${checksHtml}</ul>
+            </div>
+        `);
+    }
 
     function openRecordDrawer(rec) {
         const driversHtml = (rec.top_drivers || []).map(d => `
@@ -601,59 +725,38 @@
             </div>
         `).join("") || `<div class="text-slate-500">No feature deviations computed.</div>`;
 
-        openDrawer("RECORD TELEMETRY", rec.event_type, `
-            <div class="grid grid-cols-2 gap-2.5">
+        openDrawer("RECORD PROVENANCE & XAI", rec.event_type, `
+            <div class="grid grid-cols-2 gap-2.5 font-mono">
                 <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
-                    <div class="text-[10px] text-slate-500 font-mono">EVIDENCE ID</div>
-                    <div class="font-mono text-cyan-300 break-all mt-0.5">${escapeHtml(rec.evidence_id)}</div>
+                    <div class="text-[10px] text-slate-500">EVIDENCE ID</div>
+                    <div class="text-cyan-300 break-all mt-0.5">${escapeHtml(rec.evidence_id)}</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
-                    <div class="text-[10px] text-slate-500 font-mono">AI SCORE / SEVERITY</div>
-                    <div class="font-mono text-white mt-0.5">${Number(rec.anomaly_score).toFixed(4)} · ${escapeHtml(rec.severity)}</div>
+                    <div class="text-[10px] text-slate-500">CONFORMAL p_i / &Delta;&lambda;</div>
+                    <div class="text-rose-300 mt-0.5">p=${Number(rec.conformal_p_value || 1).toFixed(4)} · Δλ=${Number(rec.delta_lambda || 0).toFixed(3)}</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
-                    <div class="text-[10px] text-slate-500 font-mono">TIMESTAMP</div>
-                    <div class="font-mono text-slate-200 mt-0.5">${escapeHtml(rec.timestamp)}</div>
+                    <div class="text-[10px] text-slate-500">TIMESTAMP (UTC)</div>
+                    <div class="text-slate-200 mt-0.5">${escapeHtml(rec.timestamp)}</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
-                    <div class="text-[10px] text-slate-500 font-mono">MITRE TACTIC</div>
+                    <div class="text-[10px] text-slate-500">MITRE TACTIC</div>
                     <div class="text-violet-300 mt-0.5">${escapeHtml(rec.mitre_tactic)}</div>
                 </div>
             </div>
 
             <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-                <div class="text-[10px] text-slate-400 font-mono">DESCRIPTION / PATH</div>
+                <div class="text-[10px] text-slate-400 font-mono">DESCRIPTION / FILE PATH</div>
                 <div class="text-slate-200">${escapeHtml(rec.description || "N/A")}</div>
                 ${rec.filename ? `<div class="font-mono text-[11px] text-emerald-300">${escapeHtml(rec.filename)}</div>` : ""}
             </div>
 
             <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
-                <div class="text-[10px] text-cyan-400 font-mono">XAI FEATURE ATTRIBUTION</div>
+                <div class="text-[10px] text-cyan-400 font-mono">CXAI-3.0 ATTRIBUTION</div>
                 ${driversHtml}
                 ${rec.counterfactual_hint ? `<div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 mt-2">${escapeHtml(rec.counterfactual_hint)}</div>` : ""}
             </div>
         `);
-    }
-
-    function openStorylinesDrawer() {
-        if (!currentCase) return;
-        const sls = currentCase.storylines || [];
-        const html = sls.map(sl => `
-            <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
-                <div class="flex items-center justify-between">
-                    <span class="font-mono text-[11px] text-cyan-300">${escapeHtml(sl.storyline_id)}</span>
-                    <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-[10px]">Score ${Number(sl.storyline_score).toFixed(2)}</span>
-                </div>
-                <div class="font-semibold text-white text-sm">${escapeHtml(sl.storyline_title)}</div>
-                <div class="p-2.5 rounded-lg bg-amber-500/5 border-l-2 border-amber-400 text-slate-300">
-                    <strong class="text-amber-300">Hypothesis:</strong> ${escapeHtml(sl.investigative_hypothesis)}
-                </div>
-                <div class="p-2.5 rounded-lg bg-emerald-500/5 border-l-2 border-emerald-400 text-slate-300">
-                    <strong class="text-emerald-300">Benign Alt:</strong> ${escapeHtml(sl.benign_counter_hypothesis)}
-                </div>
-            </div>
-        `).join("") || `<div class="text-slate-400">No storylines synthesized.</div>`;
-        openDrawer("PROVENANCE GRAPH", "Synthesized Attack Storylines", html);
     }
 
     function openCopilotDrawer() {
@@ -666,7 +769,7 @@
         openDrawer("AI FORENSIC COPILOT", brief.headline || "Case Intelligence", `
             <div class="flex flex-wrap gap-1.5">${chips}</div>
             <div class="flex gap-2">
-                <input type="text" id="drawer-copilot-q" placeholder="Ask about storylines, Event 4616, XAI..." class="flex-1 px-3 py-2 rounded-xl bg-obsidian border border-slate-700 focus:border-cyan-500 text-xs text-white outline-none">
+                <input type="text" id="drawer-copilot-q" placeholder="Ask about causal braids, Event 4616, conformal alerts..." class="flex-1 px-3 py-2 rounded-xl bg-obsidian border border-slate-700 focus:border-cyan-500 text-xs text-white outline-none">
                 <button type="button" id="drawer-copilot-send" class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-semibold text-xs cursor-pointer">Ask</button>
             </div>
             <div id="drawer-copilot-ans" class="hidden p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-slate-200 leading-relaxed"></div>
@@ -693,21 +796,20 @@
         document.querySelectorAll(".copilot-chip").forEach(c => c.addEventListener("click", () => runQuery(c.textContent.trim())));
     }
 
-    document.getElementById("btn-open-storylines")?.addEventListener("click", () => switchView("storyline"));
-    document.getElementById("kpi-pipeline-card")?.addEventListener("click", () => switchView("storyline"));
+    document.getElementById("btn-open-proof-top")?.addEventListener("click", () => {
+        const braids = currentCase?.mdl_braids || [];
+        if (braids[selectedBraidIdx]) openBraidProofDrawer(braids[selectedBraidIdx]);
+        else if (braids[0]) openBraidProofDrawer(braids[0]);
+    });
     document.getElementById("btn-open-copilot")?.addEventListener("click", openCopilotDrawer);
-    document.getElementById("qa-open-copilot")?.addEventListener("click", openCopilotDrawer);
 
     // --------------------------------------------------------
-    // 8. INGESTION MODAL & SIMULATED MULTI-STAGE SCAN PROGRESS
+    // 9. INGESTION MODAL & REPEAT-UPLOAD SAFE SCANNING
     // --------------------------------------------------------
     const ingestModal = document.getElementById("ingest-modal");
     function openIngest() {
         const errBox = document.getElementById("ingest-error");
-        if (errBox) {
-            errBox.textContent = "";
-            errBox.classList.add("hidden");
-        }
+        if (errBox) { errBox.textContent = ""; errBox.classList.add("hidden"); }
         ingestModal.classList.remove("hidden");
         ingestModal.classList.add("flex");
     }
@@ -727,13 +829,13 @@
         const stage = document.getElementById("scan-stage-label");
         const pct = document.getElementById("scan-pct-label");
 
-        fill.style.width = "5%";
+        fill.style.width = "8%";
         bar.classList.remove("hidden");
         const stages = [
-            [18, "Normalizing timestamps & verifying SHA-256..."],
-            [46, "Scoring Hawkes cross-source bridges..."],
-            [74, "Running Contextual Tri-Model Ensemble & Markov AI..."],
-            [90, "Synthesizing Provenance Graph storylines..."]
+            [25, "Normalizing schemas & checking epoch=1 placeholders..."],
+            [52, "Computing Asymmetric Hawkes Δλ excitation..."],
+            [78, "Calibrating Split-Conformal p-values (CXAI-3.0)..."],
+            [92, "Compressing MDL Causal Braids..."]
         ];
         let step = 0;
         const timer = setInterval(() => {
@@ -743,7 +845,7 @@
                 pct.textContent = stages[step][0] + "%";
                 step++;
             }
-        }, 320);
+        }, 280);
 
         try {
             const opts = { method: "POST", cache: "no-store" };
@@ -753,17 +855,14 @@
             let data = null;
             try {
                 data = JSON.parse(rawText);
-            } catch (_parseErr) {
-                data = { error: `Invalid server response (HTTP ${res.status}). Restart app.py if files were updated.` };
+            } catch (_e) {
+                data = { error: `Invalid server response (HTTP ${res.status}).` };
             }
             clearInterval(timer);
 
-            const invalidPayload = !res.ok || !data || data.error || typeof data.total_records !== "number";
-            if (invalidPayload) {
+            if (!res.ok || !data || data.error || typeof data.total_records !== "number") {
                 bar.classList.add("hidden");
-                const errMsg = (data && data.error) ? data.error : `Scan failed (HTTP ${res.status}).`;
-                pushActivity(errMsg, "rose");
-                showAlert(errMsg, true);
+                showAlert((data && data.error) ? data.error : `Scan failed (HTTP ${res.status}).`, true);
                 return;
             }
 
@@ -772,13 +871,11 @@
             pct.textContent = "100%";
             hydrateCase(data);
             showAlert(`Processed ${data.total_records} records from ${data.dataset_name || "uploaded file"}.`, false);
-            setTimeout(() => bar.classList.add("hidden"), 700);
+            setTimeout(() => bar.classList.add("hidden"), 600);
         } catch (err) {
             clearInterval(timer);
             bar.classList.add("hidden");
-            const msg = `Connection failed: ${err?.message || "Check that app.py is running on port 5000."}`;
-            pushActivity(msg, "rose");
-            showAlert(msg, true);
+            showAlert(`Connection failed: ${err?.message || "Server unreachable"}`, true);
         }
     }
 
@@ -804,18 +901,19 @@
         if (appendToggle?.checked && currentCase?.case_id) {
             fd.append("append_case_id", currentCase.case_id);
         }
-        // Reset file input immediately so selecting the same file again always fires change/submit
         fileInput.value = "";
         await executeScan("/api/analyze", fd);
     });
 
-    // --------------------------------------------------------
-    // BOOTSTRAP
-    // --------------------------------------------------------
-    if (currentCase) {
-        hydrateCase(currentCase);
+    if (currentCase) hydrateCase(currentCase);
+    else executeScan("/api/analyze-sample");
+    const hash = (window.location.hash || "").toLowerCase();
+    if (hash === "#storyline" || hash === "#storyline-proof") {
+        switchView("storyline");
+        if (hash === "#storyline-proof" && currentCase?.mdl_braids?.length) {
+            openBraidProofDrawer(currentCase.mdl_braids[0]);
+        }
     } else {
-        executeScan("/api/analyze-sample");
+        switchView(window.__INITIAL_SECTION__ || "overview");
     }
-    switchView(window.__INITIAL_SECTION__ || "overview");
 })();

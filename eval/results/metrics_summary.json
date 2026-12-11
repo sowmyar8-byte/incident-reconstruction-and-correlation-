@@ -1,0 +1,256 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 12,
+    "ram_gb": 15.65,
+    "python_version": "3.14.5",
+    "packages": {
+      "flask": "3.1.3",
+      "werkzeug": "3.1.9",
+      "pandas": "3.1.0",
+      "numpy": "2.5.4",
+      "scikit-learn": "1.9.1",
+      "scipy": "1.18.1",
+      "reportlab": "5.1.0",
+      "matplotlib": "3.11.2"
+    }
+  },
+  "ablation_5seed_summary": [
+    {
+      "method": "1. Baseline IF (7 feats)",
+      "precision_mean": 0.305,
+      "precision_std": 0.146,
+      "recall_mean": 0.305,
+      "recall_std": 0.146,
+      "f1_mean": 0.305,
+      "f1_std": 0.146,
+      "roc_auc_mean": 0.927,
+      "roc_auc_std": 0.008,
+      "pr_auc_mean": 0.374,
+      "pr_auc_std": 0.097,
+      "routine_noise_pct": 5.26
+    },
+    {
+      "method": "2. Contextual IF (13 feats)",
+      "precision_mean": 0.653,
+      "precision_std": 0.156,
+      "recall_mean": 0.653,
+      "recall_std": 0.156,
+      "f1_mean": 0.653,
+      "f1_std": 0.156,
+      "roc_auc_mean": 0.965,
+      "roc_auc_std": 0.008,
+      "pr_auc_mean": 0.744,
+      "pr_auc_std": 0.137,
+      "routine_noise_pct": 8.42
+    },
+    {
+      "method": "3. Zero-Ontology CXAI-3.0 (w/o role_risk)",
+      "precision_mean": 0.71,
+      "precision_std": 0.042,
+      "recall_mean": 0.747,
+      "recall_std": 0.044,
+      "f1_mean": 0.728,
+      "f1_std": 0.043,
+      "roc_auc_mean": 0.96,
+      "roc_auc_std": 0.021,
+      "pr_auc_mean": 0.762,
+      "pr_auc_std": 0.106,
+      "routine_noise_pct": 15.0
+    },
+    {
+      "method": "4. Full CXAI-3.0 Ensemble",
+      "precision_mean": 0.9,
+      "precision_std": 0.0,
+      "recall_mean": 0.947,
+      "recall_std": 0.0,
+      "f1_mean": 0.923,
+      "f1_std": 0.0,
+      "roc_auc_mean": 0.985,
+      "roc_auc_std": 0.006,
+      "pr_auc_mean": 0.937,
+      "pr_auc_std": 0.021,
+      "routine_noise_pct": 2.0
+    },
+    {
+      "method": "5. CXAI-3.0 + Hawkes Lift + Conformal",
+      "precision_mean": 0.9,
+      "precision_std": 0.0,
+      "recall_mean": 0.947,
+      "recall_std": 0.0,
+      "f1_mean": 0.923,
+      "f1_std": 0.0,
+      "roc_auc_mean": 0.985,
+      "roc_auc_std": 0.006,
+      "pr_auc_mean": 0.939,
+      "pr_auc_std": 0.018,
+      "routine_noise_pct": 3.0
+    }
+  ],
+  "conformal_validity_sweep": [
+    {
+      "alpha": 0.01,
+      "empirical_fdr": 0.02,
+      "empirical_benign_fpr": 0.0007,
+      "precision": 0.98,
+      "recall": 0.5263,
+      "f1": 0.6359,
+      "flagged_count": 10.4
+    },
+    {
+      "alpha": 0.03,
+      "empirical_fdr": 0.1165,
+      "empirical_benign_fpr": 0.0052,
+      "precision": 0.8835,
+      "recall": 0.8842,
+      "f1": 0.87,
+      "flagged_count": 19.6
+    },
+    {
+      "alpha": 0.05,
+      "empirical_fdr": 0.1973,
+      "empirical_benign_fpr": 0.0115,
+      "precision": 0.8027,
+      "recall": 0.9474,
+      "f1": 0.855,
+      "flagged_count": 24.2
+    },
+    {
+      "alpha": 0.08,
+      "empirical_fdr": 0.3128,
+      "empirical_benign_fpr": 0.0197,
+      "precision": 0.6872,
+      "recall": 0.9474,
+      "f1": 0.7819,
+      "flagged_count": 28.6
+    },
+    {
+      "alpha": 0.1,
+      "empirical_fdr": 0.4127,
+      "empirical_benign_fpr": 0.0304,
+      "precision": 0.5873,
+      "recall": 0.9474,
+      "f1": 0.7076,
+      "flagged_count": 34.4
+    },
+    {
+      "alpha": 0.15,
+      "empirical_fdr": 0.5683,
+      "empirical_benign_fpr": 0.0541,
+      "precision": 0.4317,
+      "recall": 0.9474,
+      "f1": 0.5767,
+      "flagged_count": 47.2
+    },
+    {
+      "alpha": 0.2,
+      "empirical_fdr": 0.7012,
+      "empirical_benign_fpr": 0.0893,
+      "precision": 0.2988,
+      "recall": 0.9474,
+      "f1": 0.4463,
+      "flagged_count": 66.2
+    }
+  ],
+  "hawkes_separation_stats": {
+    "routine_bg_n": 1715,
+    "routine_bg_mean": -0.0024,
+    "routine_bg_suppressed_pct": 83.32,
+    "causal_atk_n": 78,
+    "causal_atk_mean": 0.1616
+  },
+  "nist_sample_eval": {
+    "corpus": "NIST_CFReDS_Data_Leakage_N914",
+    "total_records": 914,
+    "windows_records": 846,
+    "ntfs_records": 68,
+    "baseline_proximity_pairs": 204,
+    "hawkes_candidate_links": 500,
+    "hawkes_causal_links_retained": 252,
+    "hawkes_overall_suppression_pct": 49.6,
+    "routine_daemon_candidates": 53,
+    "routine_daemon_suppressed": 53,
+    "routine_daemon_suppression_pct": 100.0,
+    "sid_verified_links": 0,
+    "temporal_lead_only_links": 252,
+    "sid_attribution_rate_pct": 0.0,
+    "mdl_braids_count": 6,
+    "mdl_pair_compression_ratio": 42.0,
+    "mdl_bit_compression_ratio": 21.48,
+    "mdl_bit_savings_pct": 95.34,
+    "conformal_alerts_alpha05": 174,
+    "conformal_reduction_vs_proximity_pct": 14.71,
+    "full_cxai_mundane_7036_1130_pct": 0.0,
+    "zero_ont_mundane_7036_1130_pct": 19.57,
+    "multi_hop_chains": 28
+  },
+  "public_dc_eval": {
+    "corpus": "Stolen_Szechuan_Sauce_DC_Slice",
+    "total_records": 1200,
+    "windows_records": 850,
+    "ntfs_records": 350,
+    "baseline_proximity_pairs": 500,
+    "hawkes_candidate_links": 500,
+    "hawkes_causal_links_retained": 381,
+    "hawkes_overall_suppression_pct": 23.8,
+    "routine_daemon_candidates": 15,
+    "routine_daemon_suppressed": 6,
+    "routine_daemon_suppression_pct": 40.0,
+    "sid_verified_links": 0,
+    "temporal_lead_only_links": 381,
+    "sid_attribution_rate_pct": 0.0,
+    "mdl_braids_count": 8,
+    "mdl_pair_compression_ratio": 47.62,
+    "mdl_bit_compression_ratio": 26.38,
+    "mdl_bit_savings_pct": 96.21,
+    "conformal_alerts_alpha05": 200,
+    "conformal_reduction_vs_proximity_pct": 60.0,
+    "full_cxai_mundane_7036_1130_pct": 2.5,
+    "zero_ont_mundane_7036_1130_pct": 2.5,
+    "multi_hop_chains": 7
+  },
+  "runtime_and_memory": {
+    "ingest_sha256_ms": 35.85,
+    "ingest_peak_heap_mb": 0.71,
+    "hawkes_mdl_braid_ms": 24987.91,
+    "hawkes_mdl_peak_heap_mb": 2.55,
+    "cxai_conformal_ms": 3854.09,
+    "cxai_peak_heap_mb": 4.8,
+    "process_peak_rss_mb": 447.95
+  },
+  "repeat_upload_benchmarks": [
+    {
+      "run": 1,
+      "mode": "upload_1_standalone",
+      "status_code": 200,
+      "total_records": 83,
+      "causal_links": 0,
+      "mdl_ratio": 1.0,
+      "latency_ms": 603.59
+    },
+    {
+      "run": 2,
+      "mode": "upload_2_standalone",
+      "status_code": 200,
+      "total_records": 83,
+      "causal_links": 0,
+      "mdl_ratio": 1.0,
+      "latency_ms": 616.16
+    },
+    {
+      "run": 3,
+      "mode": "3rd_append_merge",
+      "status_code": 200,
+      "total_records": 166,
+      "causal_links": 0,
+      "mdl_ratio": 1.0,
+      "latency_ms": 709.18
+    }
+  ],
+  "plots": {
+    "pr_conformal": "C:\\Users\\Sowmya\\Desktop\\NexusTrace\\eval\\results\\fig_pr_conformal.png",
+    "ablation_bar": "C:\\Users\\Sowmya\\Desktop\\NexusTrace\\eval\\results\\fig_ablation_bar.png",
+    "hawkes_lift": "C:\\Users\\Sowmya\\Desktop\\NexusTrace\\eval\\results\\fig_hawkes_lift.png"
+  }
+}
